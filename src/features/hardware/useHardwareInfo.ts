@@ -4,6 +4,7 @@ import type { HardwareInfo } from "./types";
 
 interface HardwareInfoState {
   data: HardwareInfo | null;
+  detectedAt: Date | null;
   loading: boolean;
   // null message means the error had no readable text
   error: { message: string | null } | null;
@@ -12,6 +13,7 @@ interface HardwareInfoState {
 
 export function useHardwareInfo(): HardwareInfoState {
   const [data, setData] = useState<HardwareInfo | null>(null);
+  const [detectedAt, setDetectedAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<HardwareInfoState["error"]>(null);
   const requestId = useRef(0);
@@ -22,7 +24,9 @@ export function useHardwareInfo(): HardwareInfoState {
     setError(null);
     invokeCommand("get_hardware_info")
       .then((info) => {
-        if (id === requestId.current) setData(info);
+        if (id !== requestId.current) return;
+        setData(info);
+        setDetectedAt(new Date());
       })
       .catch((err: unknown) => {
         if (id === requestId.current) setError({ message: getErrorMessage(err) });
@@ -40,5 +44,5 @@ export function useHardwareInfo(): HardwareInfoState {
     };
   }, [refresh]);
 
-  return { data, loading, error, refresh };
+  return { data, detectedAt, loading, error, refresh };
 }
