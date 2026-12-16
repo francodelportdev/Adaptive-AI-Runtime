@@ -1,21 +1,23 @@
-import { type FormEvent, useState } from "react";
+import { type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert } from "../components/Alert";
+import { Button } from "../components/Button";
 import { PageHeader } from "../components/PageHeader";
 import { useChat } from "../features/chat/ChatProvider";
 import { MessageList } from "../features/chat/components/MessageList";
-import { LogsPanel } from "../features/runtime/components/LogsPanel";
-import { RuntimeStatusBadge } from "../features/runtime/components/RuntimeStatusBadge";
+import { SessionPanel } from "../features/chat/components/SessionPanel";
 import { useRuntime } from "../features/runtime/RuntimeProvider";
 
 export function ChatPage() {
-  const { t } = useTranslation();
-  const { status, logs, stop } = useRuntime();
-  const { messages, generating, send, cancel } = useChat();
+  const { t, i18n } = useTranslation();
+  const { status, stop } = useRuntime();
+  const { messages, generating, send, cancel, clear } = useChat();
   const [input, setInput] = useState("");
   const ready = status.state === "ready";
   const running = status.state !== "stopped" && status.state !== "error";
+  const number = (value: number) => new Intl.NumberFormat(i18n.resolvedLanguage).format(value);
 
-  const submit = (event: FormEvent) => {
+  const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     const text = input.trim();
     if (!text || !ready || generating) return;
@@ -24,75 +26,61 @@ export function ChatPage() {
   };
 
   return (
-    <div className="flex h-full flex-col gap-4">
-      <PageHeader title={t("nav.chat")} description={t("chat.description")} />
-
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/50 px-4 py-3">
-        <RuntimeStatusBadge state={status.state} />
-        <span className="min-w-0 flex-1 truncate text-sm text-neutral-300" title={status.model?.path}>
-          {status.model?.name ?? t("chat.noModel")}
-        </span>
-        {status.model && (
-          <span className="text-xs text-neutral-500 tabular-nums">
-            {t("chat.modelDetails", {
-              contextSize: status.model.contextSize,
-              gpuLayers: status.model.gpuLayers,
-            })}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => void stop()}
-          disabled={!running}
-          className="rounded-md border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-200 transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
+    <>
+      <PageHeader
+        title={status.model?.name ?? t("nav.chat")}
+        meta={
+          status.model
+            ? t("chat.contextMeta", { value: number(status.model.contextSize) })
+            : t("chat.noModel")
+        }
+      >
+        <Button onClick={clear} disabled={generating || messages.length === 0}>
+          {t("chat.new")}
+        </Button>
+        <Button danger onClick={() => void stop()} disabled={!running}>
           {t("chat.stop")}
-        </button>
-      </div>
+        </Button>
+      </PageHeader>
 
-      {status.error && (
-        <div role="alert" className="rounded-md border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-300">
-          <p>{t(`runtime.errors.${status.error.kind}`)}</p>
-          <p className="mt-1 font-mono text-xs text-red-400">{status.error.message}</p>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-10 py-7">
+            {status.error && (
+              <Alert message={t(`runtime.errors.${status.error.kind}`)} detail={status.error.message} />
+            )}
+            <MessageList messages={messages} />
+          </div>
+
+          <form onSubmit={submit} className="px-10 pb-6">
+            <div className="flex items-end gap-2.5 rounded-card border border-border-strong bg-panel py-2.5 pr-2.5 pl-4 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-accent">
+              <textarea
+                aria-label={t("chat.message")}
+                value={input}
+                onChange={(e) => setInput(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) submit(e);
+                }}
+                rows={2}
+                disabled={!ready}
+                placeholder={ready ? t("chat.placeholder") : t("chat.placeholderNotReady")}
+                className="flex-1 resize-none py-1 text-sm leading-normal outline-none placeholder:text-muted disabled:cursor-not-allowed"
+              />
+              {generating ? (
+                <Button large onClick={cancel}>
+                  {t("chat.cancel")}
+                </Button>
+              ) : (
+                <Button primary large type="submit" disabled={!ready || input.trim() === ""}>
+                  {t("chat.send")}
+                </Button>
+              )}
+            </div>
+            <p className="mt-2 text-label text-muted">{t("chat.privacy")}</p>
+          </form>
         </div>
-      )}
-
-      <div className="min-h-48 flex-1 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-        <MessageList messages={messages} />
+        <SessionPanel />
       </div>
-
-      <form onSubmit={submit} className="flex gap-2">
-        <textarea
-          value={input}
-          onChange={(e) => setInput(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) submit(e);
-          }}
-          rows={2}
-          disabled={!ready}
-          placeholder={ready ? t("chat.placeholder") : t("chat.placeholderNotReady")}
-          className="flex-1 resize-none rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none disabled:opacity-50"
-        />
-        {generating ? (
-          <button
-            type="button"
-            onClick={cancel}
-            className="rounded-md border border-neutral-700 bg-neutral-900 px-4 text-sm text-neutral-200 hover:bg-neutral-800"
-          >
-            {t("chat.cancel")}
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!ready || input.trim() === ""}
-            className="rounded-md bg-sky-600 px-4 text-sm font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-neutral-800 disabled:text-neutral-500"
-          >
-            {t("chat.send")}
-          </button>
-        )}
-      </form>
-
-      <LogsPanel logs={logs} />
-    </div>
+    </>
   );
 }
