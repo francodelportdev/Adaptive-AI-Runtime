@@ -1,8 +1,45 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  /* Only design tokens are available as colors */
+  --color-*: initial;
+  --color-bg: #0a0c0f;
+  --color-sidebar: #0e1115;
+  --color-panel: #12161b;
+  --color-panel-2: #171c22;
+  --color-active: #181d24;
+  --color-border: #1c2128;
+  --color-border-strong: #2a313b;
+  --color-track: #222831;
+  --color-text: #e8ebef;
+  --color-text-soft: #c5ccd6;
+  --color-muted: #8b95a3;
+  --color-accent: #5ee6a8;
+  --color-on-accent: #06140d;
+  --color-tight: #f2b544;
+  --color-danger: #f2777a;
+  --color-weights: #6aa8ff;
+  --color-kv-cache: #b392f0;
+  --color-overhead: #7e8896;
+
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-heading: "Space Grotesk Variable", "Inter Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --radius-control: 8px;
+  --radius-tile: 10px;
+  --radius-card: 14px;
+
+  --text-label: 11px;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.45;
+}
 
 :root {
   color-scheme: dark;
-  font-family: Inter, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -11,6 +48,7 @@ html,
 body {
   height: 100%;
   overflow: hidden;
+  background: var(--color-bg);
 }
 
 #root {
@@ -18,8 +56,25 @@ body {
   inset: 0;
 }
 
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
 /* Fixed thumb size so markers can align with it (see ContextSlider THUMB_WIDTH_PX) */
 .context-slider {
+  --slider-track: linear-gradient(
+    to right,
+    var(--color-weights) var(--slider-fill, 0%),
+    var(--color-track) var(--slider-fill, 0%)
+  );
   appearance: none;
   height: 16px;
   margin: 0;
@@ -29,7 +84,7 @@ body {
 .context-slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 9999px;
-  background: var(--color-neutral-700);
+  background: var(--slider-track);
 }
 
 .context-slider::-webkit-slider-thumb {
@@ -38,13 +93,14 @@ body {
   height: 16px;
   margin-top: -6px;
   border-radius: 9999px;
-  background: var(--color-sky-500);
+  background: var(--color-text);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-weights) 25%, transparent);
 }
 
 .context-slider::-moz-range-track {
   height: 4px;
   border-radius: 9999px;
-  background: var(--color-neutral-700);
+  background: var(--slider-track);
 }
 
 .context-slider::-moz-range-thumb {
@@ -52,10 +108,20 @@ body {
   height: 16px;
   border: 0;
   border-radius: 9999px;
-  background: var(--color-sky-500);
+  background: var(--color-text);
+}
+
+/* The thumb shows the focus ring, so the full-width input does not need one */
+.context-slider:focus-visible {
+  outline: none;
 }
 
 .context-slider:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--color-sky-300);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.context-slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
 }
