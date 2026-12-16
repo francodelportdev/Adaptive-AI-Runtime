@@ -1,47 +1,83 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert } from "../components/Alert";
+import { PlusIcon } from "../components/icons";
+import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
-import { ModelInfoCard } from "../features/models/components/ModelInfoCard";
-import { RecommendationCard } from "../features/recommender/components/RecommendationCard";
+import { SectionLabel } from "../components/SectionLabel";
+import { ModelListItem } from "../features/models/components/ModelListItem";
+import type { ModelInfo } from "../features/models/types";
 import { useModelAnalysis } from "../features/models/useModelAnalysis";
+import { PlanPanel } from "../features/recommender/components/PlanPanel";
+import { useRecommendation } from "../features/recommender/useRecommendation";
 
 export function ModelsPage({ onOpenChat }: { onOpenChat: () => void }) {
   const { t } = useTranslation();
   const { data, loading, error, selectAndAnalyze } = useModelAnalysis();
 
+  const openButton = (
+    <button
+      type="button"
+      onClick={() => void selectAndAnalyze()}
+      disabled={loading}
+      className="flex items-center justify-center gap-2 rounded-tile border border-dashed border-border-strong p-3 text-text-soft transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <PlusIcon />
+      {t(data ? "models.openAnother" : "models.open")}
+    </button>
+  );
+
   return (
     <>
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader title={t("nav.models")} description={t("models.description")} />
-        <button
-          type="button"
-          onClick={() => void selectAndAnalyze()}
-          disabled={loading}
-          className="shrink-0 rounded-md border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-200 transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {t("models.selectFile")}
-        </button>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="mb-6 rounded-md border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-        >
-          <p>{t(`models.errors.${error.kind}`)}</p>
-          {error.message && <p className="mt-1 font-mono text-xs text-red-400">{error.message}</p>}
-        </div>
-      )}
-
-      {loading && <p className="text-sm text-neutral-400">{t("models.analyzing")}</p>}
-
-      {!loading && data && (
-        <div className="grid max-w-6xl grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          <ModelInfoCard analysis={data} />
-          <RecommendationCard key={data.info.filePath} modelPath={data.info.filePath} onRunStarted={onOpenChat} />
-        </div>
-      )}
-
-      {!loading && !data && !error && <p className="text-sm text-neutral-500">{t("models.empty")}</p>}
+      <PageHeader title={t("nav.models")} />
+      <PageBody>
+        {error && <Alert message={t(`models.errors.${error.kind}`)} detail={error.message} />}
+        {data && !loading ? (
+          <ModelWorkspace
+            key={data.info.filePath}
+            model={data.info}
+            openButton={openButton}
+            onOpenChat={onOpenChat}
+          />
+        ) : (
+          <div className="flex flex-1 gap-6">
+            <ModelColumn>{openButton}</ModelColumn>
+            <div className="flex flex-1 items-center justify-center rounded-card border border-border bg-panel p-6 text-muted">
+              <p role="status">{t(loading ? "models.analyzing" : "models.empty")}</p>
+            </div>
+          </div>
+        )}
+      </PageBody>
     </>
+  );
+}
+
+interface ModelWorkspaceProps {
+  model: ModelInfo;
+  openButton: ReactNode;
+  onOpenChat: () => void;
+}
+
+function ModelWorkspace({ model, openButton, onOpenChat }: ModelWorkspaceProps) {
+  const recommendation = useRecommendation(model.filePath);
+
+  return (
+    <div className="flex flex-1 gap-6">
+      <ModelColumn>
+        <ModelListItem model={model} status={recommendation.recommended?.status ?? null} />
+        {openButton}
+      </ModelColumn>
+      <PlanPanel model={model} recommendation={recommendation} onRunStarted={onOpenChat} />
+    </div>
+  );
+}
+
+function ModelColumn({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <section aria-label={t("models.current")} className="flex w-56 shrink-0 flex-col gap-2.5 xl:w-66">
+      <SectionLabel>{t("models.current")}</SectionLabel>
+      {children}
+    </section>
   );
 }
