@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
 
 interface PlaceholderPageProps {
@@ -10,8 +11,11 @@ export function PlaceholderPage({ page }: PlaceholderPageProps) {
 
   return (
     <>
-      <PageHeader title={t(`nav.${page}`)} description={t(`pages.${page}.description`)} />
-      <p className="text-sm text-neutral-500">{t("pages.comingSoon")}</p>
+      <PageHeader title={t(`nav.${page}`)} />
+      <PageBody>
+        <p>{t(`pages.${page}.description`)}</p>
+        <p className="text-muted">{t("pages.comingSoon")}</p>
+      </PageBody>
     </>
   );
 }

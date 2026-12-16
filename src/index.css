@@ -75,8 +75,10 @@ body {
     var(--color-weights) var(--slider-fill, 0%),
     var(--color-track) var(--slider-fill, 0%)
   );
+  /* The halo is a border, since WebKitGTK leaves artifacts when shadows overflow the input */
+  --slider-halo: color-mix(in srgb, var(--color-weights) 35%, transparent);
   appearance: none;
-  height: 16px;
+  height: 24px;
   margin: 0;
   background: transparent;
 }
@@ -89,12 +91,13 @@ body {
 
 .context-slider::-webkit-slider-thumb {
   appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border: 4px solid var(--slider-halo);
   border-radius: 9999px;
-  background: var(--color-text);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-weights) 25%, transparent);
+  background: var(--color-text) padding-box;
 }
 
 .context-slider::-moz-range-track {
@@ -104,24 +107,16 @@ body {
 }
 
 .context-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border: 0;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 4px solid var(--slider-halo);
   border-radius: 9999px;
-  background: var(--color-text);
+  background: var(--color-text) padding-box;
 }
 
 /* The thumb shows the focus ring, so the full-width input does not need one */
 .context-slider:focus-visible {
+  --slider-halo: var(--color-accent);
   outline: none;
-}
-
-.context-slider:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
-}
-
-.context-slider:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
 }

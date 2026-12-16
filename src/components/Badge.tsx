@@ -1,7 +1,7 @@
-export function Badge({ label }: { label: string }) {
+import { TONE_FILL, type Tone } from "./tones";
+
+export function Badge({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
   return (
-    <span className="rounded border border-neutral-700 bg-neutral-800 px-1.5 py-0.5 font-mono text-xs text-neutral-200">
-      {label}
-    </span>
+    <span className={`rounded-md px-2 py-1 font-mono text-label ${TONE_FILL[tone]}`}>{label}</span>
   );
 }

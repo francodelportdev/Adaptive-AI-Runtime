@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { ChatProvider } from "./features/chat/ChatProvider";
+import { RuntimeStatusCard } from "./features/runtime/components/RuntimeStatusCard";
 import { RuntimeProvider } from "./features/runtime/RuntimeProvider";
 import { ChatPage } from "./pages/ChatPage";
 import { HardwarePage } from "./pages/HardwarePage";
@@ -15,9 +16,9 @@ function App() {
   return (
     <RuntimeProvider>
       <ChatProvider>
-        <div className="flex h-full bg-neutral-950 text-neutral-100">
-          <Sidebar activePage={activePage} onNavigate={setActivePage} />
-          <main className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+        <div className="flex h-full bg-bg text-ui text-text">
+          <Sidebar activePage={activePage} onNavigate={setActivePage} footer={<RuntimeStatusCard />} />
+          <main className="flex min-w-0 flex-1 flex-col">
             <ActivePage page={activePage} onNavigate={setActivePage} />
           </main>
         </div>

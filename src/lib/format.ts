@@ -32,3 +32,11 @@ export function formatParameterCount(count: number, locale: string): string {
   const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(count / unit.value);
   return `${value}${unit.suffix}`;
 }
+
+// Context sizes are powers of two, e.g. 8_192 -> "8K"
+export function formatTokensShort(tokens: number, locale: string): string {
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  if (tokens >= 1024 * 1024) return `${format.format(tokens / (1024 * 1024))}M`;
+  if (tokens >= 1024) return `${format.format(tokens / 1024)}K`;
+  return format.format(tokens);
+}
