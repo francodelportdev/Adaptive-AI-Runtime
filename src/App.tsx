@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Sidebar } from "./components/Sidebar";
+import { BackendsProvider } from "./features/backends/BackendsProvider";
 import { ChatProvider } from "./features/chat/ChatProvider";
 import { RuntimeStatusCard } from "./features/runtime/components/RuntimeStatusCard";
 import { RuntimeProvider } from "./features/runtime/RuntimeProvider";
@@ -15,14 +16,16 @@ function App() {
 
   return (
     <RuntimeProvider>
-      <ChatProvider>
-        <div className="flex h-full bg-bg text-ui text-text">
-          <Sidebar activePage={activePage} onNavigate={setActivePage} footer={<RuntimeStatusCard />} />
-          <main className="flex min-w-0 flex-1 flex-col">
-            <ActivePage page={activePage} onNavigate={setActivePage} />
-          </main>
-        </div>
-      </ChatProvider>
+      <BackendsProvider>
+        <ChatProvider>
+          <div className="flex h-full bg-bg text-ui text-text">
+            <Sidebar activePage={activePage} onNavigate={setActivePage} footer={<RuntimeStatusCard />} />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <ActivePage page={activePage} onNavigate={setActivePage} />
+            </main>
+          </div>
+        </ChatProvider>
+      </BackendsProvider>
     </RuntimeProvider>
   );
 }

@@ -9,6 +9,7 @@ export type ReasonKey =
   | "contextLimitedToKeepGpuLayers"
   | "layersTradedForContext"
   | "noDedicatedGpu"
+  | "backendWithoutGpu"
   | "fullOffload"
   | "partialOffload"
   | "gpuTooSmall"
@@ -22,7 +23,10 @@ export type ReasonKey =
   | "threadsFromPhysicalCores"
   | "threadsUnknown";
 
-export type ReasonParam = { type: "bytes"; value: number } | { type: "count"; value: number };
+export type ReasonParam =
+  | { type: "bytes"; value: number }
+  | { type: "count"; value: number }
+  | { type: "text"; value: string };
 
 export interface Reason {
   key: ReasonKey;

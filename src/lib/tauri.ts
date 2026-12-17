@@ -1,4 +1,5 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
+import type { BackendCatalog, BackendRegistry } from "../features/backends/types";
 import type { HardwareInfo } from "../features/hardware/types";
 import type { ModelAnalysis } from "../features/models/types";
 import type { Plan } from "../features/recommender/types";
@@ -16,7 +17,14 @@ export interface Commands {
   analyze_model: { args: { path: string }; result: ModelAnalysis };
   recommend_plan: { args: { modelPath: string }; result: Plan };
   evaluate_plan: { args: { modelPath: string; contextSize: number }; result: Plan };
+  get_backend_catalog: { args: { refresh: boolean }; result: BackendCatalog };
+  get_installed_backends: { args: undefined; result: BackendRegistry };
+  install_backend: { args: { variant: string }; result: BackendRegistry };
+  cancel_backend_install: { args: undefined; result: null };
+  set_active_backend: { args: { id: string }; result: BackendRegistry };
+  uninstall_backend: { args: { id: string }; result: BackendRegistry };
   get_backend: { args: undefined; result: BackendInfo };
+  get_custom_backend_path: { args: undefined; result: string | null };
   set_backend_path: { args: { path: string | null }; result: BackendInfo };
   start_runtime: { args: { modelPath: string; contextSize: number }; result: RuntimeStatus };
   stop_runtime: { args: undefined; result: RuntimeStatus };

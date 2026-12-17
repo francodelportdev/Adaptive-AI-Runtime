@@ -5,7 +5,7 @@ use crate::recommender::RecommendError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RuntimeError {
-    #[error("llama-server was not found in Settings or on the system PATH")]
+    #[error("llama-server was not found: no custom path, managed backend or system PATH entry")]
     BackendNotFound,
     #[error("{path} is not a working llama-server: {reason}")]
     BackendInvalid { path: String, reason: String },

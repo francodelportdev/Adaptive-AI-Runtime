@@ -9,10 +9,11 @@ import { StatTile } from "../../../components/StatTile";
 import { StatusPill } from "../../../components/StatusPill";
 import { contextSteps } from "../../../lib/context";
 import { formatBytes, formatTokensShort } from "../../../lib/format";
+import { CustomPathNotice } from "../../backends/components/CustomPathNotice";
 import type { ModelInfo } from "../../models/types";
 import { RunPlanButton } from "../../runtime/components/RunPlanButton";
 import { PLAN_STATUS_TONES } from "../statusTones";
-import type { Plan, Reason } from "../types";
+import type { Plan, Reason, ReasonParam } from "../types";
 import type { RecommendationState } from "../useRecommendation";
 import { PlanMemory } from "./PlanMemory";
 
@@ -86,18 +87,20 @@ interface PlanDetailsProps {
 function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDetailsProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
-  const { recommended, loading, evaluate } = recommendation;
+  const { recommended, loading, evaluate, refresh } = recommendation;
   const [context, setContext] = useState<number | null>(null);
+  const suggestedVariant = plan.reasons.find((r) => r.key === "backendWithoutGpu")?.params.variant;
   const selected = context ?? plan.contextSize;
   const max = plan.maxContextSize;
 
   const number = (n: number) => new Intl.NumberFormat(locale).format(n);
+  const paramText = (param: ReasonParam) => {
+    if (param.type === "bytes") return formatBytes(param.value, locale);
+    return param.type === "count" ? number(param.value) : param.value;
+  };
   const reasonText = (reason: Reason) => {
     const params: TOptions = Object.fromEntries(
-      Object.entries(reason.params).map(([name, param]) => [
-        name,
-        param.type === "bytes" ? formatBytes(param.value, locale) : number(param.value),
-      ]),
+      Object.entries(reason.params).map(([name, param]) => [name, paramText(param)]),
     );
     return t(`recommendation.reasons.${reason.key}`, params);
   };
@@ -151,6 +154,16 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
               value: formatBytes(kvBytes / plan.contextSize, locale),
             })}
             onChange={selectContext}
+          />
+        )}
+
+        {suggestedVariant?.type === "text" && (
+          <CustomPathNotice
+            suggestedVariant={suggestedVariant.value}
+            onCleared={() => {
+              setContext(null);
+              refresh();
+            }}
           />
         )}
 

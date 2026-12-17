@@ -23,14 +23,14 @@
       "hint": "Choose the language of the interface."
     },
     "llamaServer": {
-      "hint": "The llama.cpp server used to run models. If no path is set, it is searched on the system PATH.",
+      "hint": "Overrides the managed backends. Use it only for your own llama.cpp build.",
       "checking": "Checking llama-server…",
       "sources": {
-        "settings": "Set in Settings",
-        "systemPath": "Found on the system PATH"
+        "settings": "Custom path",
+        "systemPath": "Found on the system PATH",
+        "managed": "Managed by the app"
       },
       "browse": "Choose file…",
-      "useSystemPath": "Use system PATH",
       "recheck": "Check again",
       "rejected": "That file was not saved.",
       "title": "Backend",
@@ -38,7 +38,10 @@
       "active": "Active",
       "unavailable": "Unavailable",
       "build": "b{{build}}",
-      "unknownBuild": "unknown build"
+      "unknownBuild": "unknown build",
+      "label": "Custom llama-server path",
+      "clearCustomPath": "Stop using custom path",
+      "activeSource": "Active source: {{source}}"
     }
   },
   "languages": {
@@ -201,7 +204,8 @@
       "kvCacheSize": "The KV cache takes {{kvBytes}} at {{contextSize}} tokens (F16 keys and values in every layer).",
       "swapNotCounted": "Swap ({{swap}}) is not counted as usable memory: running a model from swap or zram is too slow.",
       "threadsFromPhysicalCores": "Uses {{threads}} CPU threads, one per physical core.",
-      "threadsUnknown": "The number of physical cores is unknown, so the thread count is left to the runtime."
+      "threadsUnknown": "The number of physical cores is unknown, so the thread count is left to the runtime.",
+      "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU."
     },
     "errors": {
       "model": "The model file could not be read.",
@@ -235,12 +239,12 @@
       "button": "Run with this plan",
       "starting": "Starting…",
       "checkingBackend": "Checking for llama-server…",
-      "noBackend": "llama-server was not found. Set its path in Settings.",
+      "noBackend": "llama-server was not found. Install a backend in Settings.",
       "doesNotFit": "This plan does not fit in memory. Choose a smaller context."
     },
     "errors": {
-      "backendNotFound": "llama-server was not found in Settings or on the system PATH.",
-      "backendInvalid": "The selected file is not a working llama-server.",
+      "backendNotFound": "No llama-server found. Install a backend in Settings.",
+      "backendInvalid": "llama-server does not work. Check the backend in Settings.",
       "planDoesNotFit": "The plan does not fit in memory.",
       "plan": "The model could not be planned.",
       "outOfMemory": "llama-server ran out of memory while loading the model. Try a smaller context or fewer GPU layers.",
@@ -291,5 +295,75 @@
       "notMeasured": "Measured after the first reply.",
       "automatic": "Automatic"
     }
+  },
+  "backends": {
+    "title": "Backends",
+    "hint": "llama.cpp builds that run your models. The app downloads official builds from GitHub.",
+    "loading": "Looking for llama.cpp builds…",
+    "recommended": "Recommended: {{variant}} (build {{build}})",
+    "installRecommended": "Install recommended",
+    "install": "Install",
+    "installed": "Installed",
+    "otherVariants": "Other compatible variants",
+    "checksumAvailable": "SHA-256 available",
+    "checksumMissing": "No checksum published",
+    "needsVendorRuntime": "may need vendor drivers or libraries",
+    "installedTitle": "Installed backends",
+    "noneInstalled": "No managed backends installed.",
+    "buildVariant": "Build {{build}} · {{variant}}",
+    "active": "Active",
+    "previous": "Previous",
+    "installedOn": "Installed {{date}}",
+    "verified": "SHA-256 verified",
+    "notVerified": "Not verified",
+    "setActive": "Set active",
+    "uninstall": "Uninstall",
+    "cancel": "Cancel",
+    "advanced": "Advanced",
+    "reasons": {
+      "nvidiaCuda": "NVIDIA GPU with dedicated VRAM: CUDA matches your driver and GPU.",
+      "nvidiaVulkanFallback": "NVIDIA GPU without a compatible CUDA build or driver: Vulkan is the fallback.",
+      "dedicatedGpuVulkan": "Dedicated GPU: Vulkan works with the standard graphics driver.",
+      "appleMetal": "Apple Silicon: Metal uses the built-in GPU.",
+      "integratedGpuCpu": "Only an integrated GPU was found, so models run on the CPU.",
+      "noGpuCpu": "No GPU was found, so models run on the CPU.",
+      "gpuBuildUnavailable": "This release has no GPU build for your system, so the CPU build is used."
+    },
+    "progress": {
+      "preparing": "Preparing {{variant}}…",
+      "downloading": "Downloading {{variant}}: {{received}} of {{total}}",
+      "extracting": "Extracting {{variant}}…",
+      "validating": "Checking that {{variant}} works…"
+    },
+    "updates": {
+      "check": "Check for updates",
+      "checking": "Checking…",
+      "available": "Build {{latest}} is available. You have {{current}}.",
+      "upToDate": "Build {{current}} is up to date.",
+      "noneActive": "Latest build: {{latest}}. No managed backend is active."
+    },
+    "errors": {
+      "network": "Could not download from GitHub. Check your connection.",
+      "rateLimited": "GitHub's request limit was reached. Try again in up to an hour.",
+      "noMatchingAsset": "No llama.cpp build was found for this system.",
+      "checksumMismatch": "The download does not match its published checksum and was deleted.",
+      "extractionFailed": "The download could not be extracted.",
+      "validationFailed": "The build was downloaded but does not work on this machine, so it was removed.",
+      "cancelled": "Installation cancelled.",
+      "busy": "Another installation or removal is in progress.",
+      "inUse": "This backend is running a model. Stop it first.",
+      "notInstalled": "This backend is not installed.",
+      "io": "A file could not be read or written.",
+      "unknown": "Something went wrong."
+    },
+    "customPath": {
+      "title": "Custom llama-server in use",
+      "overrides": "It takes priority over the managed backends.",
+      "clearForVariant": "The plan suggests the {{variant}} variant. Clear the custom path to use it.",
+      "managedReady": "Managed backend ready: build {{build}} ({{variant}}).",
+      "noManaged": "No managed backend is active yet. Install one from Settings to switch to it.",
+      "useManaged": "Use managed backend"
+    },
+    "activeOverridden": "Selected, not in use"
   }
 }

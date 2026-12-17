@@ -1,24 +1,29 @@
+use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tokio::process::Command;
 
 use super::error::RuntimeError;
 
-const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+// Generous because antivirus scans and slow disks delay the first run
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_ERROR_CHARS: usize = 300;
 
 #[cfg(windows)]
-const BINARY_NAME: &str = "llama-server.exe";
+pub const BINARY_NAME: &str = "llama-server.exe";
 #[cfg(not(windows))]
-const BINARY_NAME: &str = "llama-server";
+pub const BINARY_NAME: &str = "llama-server";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum BackendSource {
     Settings,
+    Managed,
     SystemPath,
 }
 
@@ -31,15 +36,14 @@ pub struct BackendInfo {
     pub commit: Option<String>,
 }
 
-// A path set in Settings is used as-is: if it is broken the user should see why
-pub async fn locate(configured: Option<&Path>) -> Result<BackendInfo, RuntimeError> {
-    let (path, source) = match configured {
-        Some(path) => (path.to_path_buf(), BackendSource::Settings),
-        None => (
-            find_in_path().ok_or(RuntimeError::BackendNotFound)?,
-            BackendSource::SystemPath,
-        ),
-    };
+// Custom path, then managed backend, then system PATH. The first one set is used as-is:
+// if it is broken the user should see why
+pub async fn locate(
+    configured: Option<&Path>,
+    managed: Option<&Path>,
+) -> Result<BackendInfo, RuntimeError> {
+    let (path, source) =
+        select(configured, managed, find_in_path).ok_or(RuntimeError::BackendNotFound)?;
     let (build, commit) = probe_version(&path).await?;
     Ok(BackendInfo {
         path: path.to_string_lossy().into_owned(),
@@ -49,6 +53,47 @@ pub async fn locate(configured: Option<&Path>) -> Result<BackendInfo, RuntimeErr
     })
 }
 
+fn select(
+    configured: Option<&Path>,
+    managed: Option<&Path>,
+    system: impl FnOnce() -> Option<PathBuf>,
+) -> Option<(PathBuf, BackendSource)> {
+    configured
+        .map(|path| (path.to_path_buf(), BackendSource::Settings))
+        .or_else(|| managed.map(|path| (path.to_path_buf(), BackendSource::Managed)))
+        .or_else(|| system().map(|path| (path, BackendSource::SystemPath)))
+}
+
+// The server used when no managed backend applies
+pub fn unmanaged_path(configured: Option<PathBuf>) -> Option<PathBuf> {
+    configured.or_else(find_in_path)
+}
+
+// Remembers which servers found a device, since every slider step needs a new plan
+#[derive(Default)]
+pub struct DeviceCache(Mutex<HashMap<(PathBuf, Option<SystemTime>), bool>>);
+
+impl DeviceCache {
+    // Builds that cannot list devices are assumed to have one
+    pub async fn has_devices(&self, path: &Path) -> bool {
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let key = (path.to_path_buf(), modified);
+        if let Some(known) = self
+            .0
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&key).copied())
+        {
+            return known;
+        }
+        let found = list_devices(path).await.is_none_or(|d| !d.is_empty());
+        if let Ok(mut cache) = self.0.lock() {
+            cache.insert(key, found);
+        }
+        found
+    }
+}
+
 fn find_in_path() -> Option<PathBuf> {
     let paths = env::var_os("PATH")?;
     env::split_paths(&paths)
@@ -56,38 +101,68 @@ fn find_in_path() -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-async fn probe_version(path: &Path) -> Result<(Option<u64>, Option<String>), RuntimeError> {
+pub async fn probe_version(path: &Path) -> Result<(Option<u64>, Option<String>), RuntimeError> {
     let invalid = |reason: String| RuntimeError::BackendInvalid {
         path: path.to_string_lossy().into_owned(),
         reason,
     };
+    let (_, text) = run(path, "--version").await.map_err(invalid)?;
+    parse_version(&text).ok_or_else(|| {
+        // Usually the loader error, e.g. a missing library
+        let detail: String = text.trim().chars().take(MAX_ERROR_CHARS).collect();
+        invalid(format!("unrecognized --version output: {detail}"))
+    })
+}
+
+// None when the build does not support --list-devices
+pub async fn list_devices(path: &Path) -> Option<Vec<String>> {
+    let (success, text) = run(path, "--list-devices").await.ok()?;
+    success.then(|| parse_devices(&text)).flatten()
+}
+
+// llama.cpp has moved this output between stdout and stderr, so both are returned
+async fn run(path: &Path, arg: &str) -> Result<(bool, String), String> {
     let output = tokio::time::timeout(
-        VERSION_TIMEOUT,
+        PROBE_TIMEOUT,
         Command::new(path)
-            .arg("--version")
+            .arg(arg)
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .output(),
     )
     .await
-    .map_err(|_| invalid("--version timed out".into()))?
-    .map_err(|e| invalid(e.to_string()))?;
-
-    // llama.cpp prints the version on stderr
+    .map_err(|_| format!("{arg} timed out"))?
+    .map_err(|e| e.to_string())?;
     let text = format!(
         "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&output.stderr),
+        String::from_utf8_lossy(&output.stdout)
     );
-    parse_version(&text).ok_or_else(|| invalid("unrecognized --version output".into()))
+    Ok((output.status.success(), text))
 }
 
-// Parses "version: 5432 (1a2b3c4d)"; a missing build number is allowed for custom builds
+fn parse_devices(text: &str) -> Option<Vec<String>> {
+    let mut lines = text.lines().map(str::trim);
+    lines.find(|line| *line == "Available devices:")?;
+    Some(
+        lines
+            .filter(|line| !line.is_empty() && *line != "(none)")
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+// Parses "5432 (1a2b3c4d)" and the newer "1.1.1-dev (build 12977, commit 1579b0254)";
+// a missing build number is allowed for custom builds
 pub fn parse_version(text: &str) -> Option<(Option<u64>, Option<String>)> {
     let rest = text
         .lines()
         .find_map(|line| line.trim().strip_prefix("version:"))?
         .trim();
+    if let Some((_, details)) = rest.split_once("(build ") {
+        let (build, commit) = details.trim_end_matches(')').split_once(", commit ")?;
+        return Some((build.parse().ok(), Some(commit.to_owned())));
+    }
     let mut parts = rest.split_whitespace();
     let build = parts.next().and_then(|n| n.parse().ok());
     let commit = parts
@@ -108,6 +183,60 @@ mod tests {
             parse_version(output),
             Some((Some(5432), Some("1a2b3c4d".into())))
         );
+    }
+
+    #[test]
+    fn parses_semantic_version_output() {
+        let output = "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 11.4.0 for Linux x86_64\n";
+        assert_eq!(
+            parse_version(output),
+            Some((Some(12977), Some("1579b0254".into())))
+        );
+    }
+
+    #[test]
+    fn parses_device_list() {
+        assert_eq!(
+            parse_devices("Available devices:\n  (none)\n"),
+            Some(vec![])
+        );
+        assert_eq!(
+            parse_devices("log\nAvailable devices:\n  CUDA0: RTX 3060 (12288 MiB)\n"),
+            Some(vec!["CUDA0: RTX 3060 (12288 MiB)".into()])
+        );
+        assert_eq!(parse_devices("error: invalid argument"), None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn detects_servers_without_devices() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = env::temp_dir().join(format!("devices-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create");
+        let cache = DeviceCache::default();
+        for (name, script, expected) in [
+            ("cpu", "echo 'Available devices:'; echo '  (none)'", false),
+            ("gpu", "echo 'Available devices:'; echo '  CUDA0: X'", true),
+            ("old", "exit 1", true),
+        ] {
+            let path = dir.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("write");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+            assert_eq!(cache.has_devices(&path).await, expected, "{name}");
+        }
+        std::fs::remove_dir_all(&dir).expect("clean");
+    }
+
+    #[test]
+    fn prefers_custom_then_managed_then_system() {
+        let custom = Some(Path::new("custom"));
+        let managed = Some(Path::new("managed"));
+        let system = || Some(PathBuf::from("system"));
+        let source = |c, m| select(c, m, system).map(|(_, source)| source);
+        assert_eq!(source(custom, managed), Some(BackendSource::Settings));
+        assert_eq!(source(None, managed), Some(BackendSource::Managed));
+        assert_eq!(source(None, None), Some(BackendSource::SystemPath));
+        assert_eq!(select(None, None, || None), None);
     }
 
     #[test]
