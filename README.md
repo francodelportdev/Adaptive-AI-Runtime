@@ -18,6 +18,7 @@ The runtime core also works without the desktop app:
 ```sh
 cargo run -p adaptive-runtime-cli -- hardware
 cargo run -p adaptive-runtime-cli -- plan model.gguf --context 8192
+cargo run -p adaptive-runtime-cli -- bench model.gguf --threads 2,4
 ```
 
 ## Build
