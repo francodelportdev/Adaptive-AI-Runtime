@@ -324,7 +324,7 @@
       "extractionFailed": "No se pudo extraer la descarga.",
       "validationFailed": "La compilación se descargó, pero no funciona en este equipo, así que se eliminó.",
       "cancelled": "Instalación cancelada.",
-      "busy": "Hay otra instalación en curso.",
+      "busy": "Hay otra instalación o desinstalación en curso.",
       "inUse": "Este backend está ejecutando un modelo. Detenlo primero.",
       "notInstalled": "Este backend no está instalado.",
       "io": "No se pudo leer o escribir un archivo.",

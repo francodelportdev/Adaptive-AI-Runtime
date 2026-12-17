@@ -47,9 +47,6 @@ pub struct Catalog {
     recommended: String,
     reason: ChoiceReason,
     variants: Vec<VariantInfo>,
-    // Build of the active managed backend, if any
-    active_build: Option<u64>,
-    update_available: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -86,10 +83,13 @@ impl Drop for InstallSlot<'_> {
 impl BackendsState {
     pub fn load(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         let config_dir = app.path().app_config_dir()?;
+        let root = app.path().app_data_dir()?.join("backends");
+        // Leftovers only waste space, so a failure must not stop the app from starting
+        let _ = install::clear_staging(&root);
         Ok(Self {
             registry: Mutex::new(Registry::load(&config_dir)),
             config_dir,
-            root: app.path().app_data_dir()?.join("backends"),
+            root,
             client: reqwest::Client::builder()
                 .user_agent(USER_AGENT)
                 .connect_timeout(CONNECT_TIMEOUT)
@@ -176,7 +176,6 @@ pub async fn get_backend_catalog(
         .map_err(std::io::Error::other)?;
     let (recommended, reason) = choice::choose(&variants, &hardware.gpus)
         .ok_or_else(|| BackendError::NoMatchingAsset("this machine".into()))?;
-    let active_build = state.registry()?.active().map(|b| b.build);
 
     Ok(Catalog {
         build,
@@ -188,8 +187,6 @@ pub async fn get_backend_catalog(
             .filter(|v| choice::is_compatible(&v.backend, &hardware.gpus))
             .map(VariantInfo::from)
             .collect(),
-        active_build,
-        update_available: active_build.is_some_and(|active| active < build),
     })
 }
 
@@ -265,6 +262,8 @@ pub async fn uninstall_backend(
     runtime: State<'_, RuntimeManager>,
     id: String,
 ) -> Result<Registry, BackendError> {
+    // Held until the end, so installs and uninstalls never overlap
+    let _slot = state.claim_install()?;
     let backend = state
         .registry()?
         .get(&id)
@@ -292,6 +291,26 @@ fn is_managed_dir(root: &Path, dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn state() -> BackendsState {
+        BackendsState {
+            config_dir: PathBuf::new(),
+            root: PathBuf::new(),
+            client: reqwest::Client::new(),
+            registry: Mutex::default(),
+            release: tokio::sync::Mutex::new(None),
+            installing: Mutex::new(None),
+        }
+    }
+
+    #[test]
+    fn only_one_install_or_uninstall_runs_at_a_time() {
+        let state = state();
+        let slot = state.claim_install().expect("free slot");
+        assert!(matches!(state.claim_install(), Err(BackendError::Busy)));
+        drop(slot);
+        assert!(state.claim_install().is_ok());
+    }
 
     #[test]
     fn only_direct_children_of_the_root_are_managed() {

@@ -324,7 +324,7 @@
       "extractionFailed": "The download could not be extracted.",
       "validationFailed": "The build was downloaded but does not work on this machine, so it was removed.",
       "cancelled": "Installation cancelled.",
-      "busy": "Another installation is in progress.",
+      "busy": "Another installation or removal is in progress.",
       "inUse": "This backend is running a model. Stop it first.",
       "notInstalled": "This backend is not installed.",
       "io": "A file could not be read or written.",

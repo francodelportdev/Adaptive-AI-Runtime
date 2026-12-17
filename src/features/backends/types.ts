@@ -20,8 +20,6 @@ export interface BackendCatalog {
   recommended: string;
   reason: ChoiceReason;
   variants: VariantInfo[];
-  activeBuild: number | null;
-  updateAvailable: boolean;
 }
 
 export interface InstalledBackend {

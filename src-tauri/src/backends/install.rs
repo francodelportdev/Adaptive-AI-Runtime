@@ -16,6 +16,7 @@ use super::registry::InstalledBackend;
 use super::release::{Asset, get};
 use super::variant::Variant;
 
+const STAGING_PREFIX: &str = ".staging-";
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -45,7 +46,7 @@ pub async fn install(
     on_progress: impl Fn(InstallProgress),
 ) -> Result<InstalledBackend, BackendError> {
     let id = format!("b{build}-{}", variant.backend);
-    let staging = root.join(format!(".staging-{id}"));
+    let staging = root.join(format!("{STAGING_PREFIX}{id}"));
     remove_dir(&staging)?;
     fs::create_dir_all(&staging)?;
 
@@ -60,7 +61,7 @@ pub async fn install(
         on_progress,
     )
     .await;
-    // Leftovers are harmless and are cleared by the next attempt
+    // Leftovers are harmless and are cleared on the next start
     let _ = remove_dir(&staging);
     result
 }
@@ -267,6 +268,22 @@ fn make_executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+// Removes what interrupted installs of any build left behind
+pub fn clear_staging(root: &Path) -> io::Result<()> {
+    let entries = match fs::read_dir(root) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(STAGING_PREFIX) {
+            remove_dir(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 async fn validate(
     server: &Path,
     build: u64,
@@ -370,6 +387,24 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o755);
         }
+    }
+
+    #[test]
+    fn clears_staging_folders_of_any_build() {
+        let temp = TempDir::new("staging");
+        assert!(clear_staging(&temp.0.join("missing")).is_ok());
+        for name in [".staging-b1-cpu", ".staging-b2-vulkan", "b1-cpu"] {
+            fs::create_dir_all(temp.0.join(name).join("files")).expect("create");
+        }
+        clear_staging(&temp.0).expect("clear");
+        assert_eq!(entries(&temp.0), ["b1-cpu"]);
+    }
+
+    fn entries(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir)
+            .expect("read")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect()
     }
 
     #[test]
