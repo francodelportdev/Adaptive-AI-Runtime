@@ -24,6 +24,13 @@ Stack: Tauri 2 (Rust), React + TypeScript, Tailwind CSS v4, i18next. Package man
 - `src/lib/` helpers and the Tauri `invoke` wrapper
 - `src/pages/` top-level pages
 
+## Workspace structure
+- `crates/core/` (`adaptive-runtime-core`): hardware, model (GGUF), recommender, backends and the llama-server process. No Tauri dependency.
+  Frontends use it through `Engine`, which reports progress, logs and state through an `EventHandler` callback.
+- `crates/cli/` (`adaptive-runtime` binary): headless frontend that prints JSON.
+- `src-tauri/`: desktop app. Commands in `src/commands.rs` are thin wrappers over `Engine`; logic belongs in `crates/core`.
+- App directories are resolved only in `crates/core/src/paths.rs`, so every frontend shares settings and installed backends.
+
 ## Rust
 - Idiomatic Rust. Return `Result` for fallible operations.
 - No `unwrap()` / `expect()` outside tests, except for the Tauri app bootstrap in `run()`.
@@ -35,4 +42,4 @@ Stack: Tauri 2 (Rust), React + TypeScript, Tailwind CSS v4, i18next. Package man
 
 ## Verify before finishing
 - `bun run build` passes.
-- `cargo check` in `src-tauri` passes with no new warnings.
+- `cargo clippy --workspace --all-targets` and `cargo test --workspace` pass with no new warnings.

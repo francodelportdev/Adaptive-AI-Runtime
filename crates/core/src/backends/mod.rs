@@ -12,22 +12,22 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
 
+use crate::events::{Event, EventHandler};
 use crate::hardware::HardwareInfo;
+use crate::paths::AppPaths;
 use crate::runtime::RuntimeManager;
 
 pub use choice::suggested_gpu_variant;
 pub use error::BackendError;
-pub use registry::Registry;
+pub use install::{InstallPhase, InstallProgress};
+pub use registry::{InstalledBackend, Registry};
 
 use choice::ChoiceReason;
-use registry::InstalledBackend;
 use release::Release;
 use variant::{Platform, Variant};
 
-const PROGRESS_EVENT: &str = "backend-install";
 const USER_AGENT: &str = "llama-backend-manager";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -37,6 +37,7 @@ const RELEASE_CACHE_TTL: Duration = Duration::from_secs(600);
 pub struct BackendsState {
     config_dir: PathBuf,
     root: PathBuf,
+    events: EventHandler,
     client: reqwest::Client,
     registry: Mutex<Registry>,
     release: tokio::sync::Mutex<Option<(Instant, Release)>>,
@@ -85,15 +86,12 @@ impl Drop for InstallSlot<'_> {
 }
 
 impl BackendsState {
-    pub fn load(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
-        let config_dir = app.path().app_config_dir()?;
-        let root = app.path().app_data_dir()?.join("backends");
-        // Leftovers only waste space, so a failure must not stop the app from starting
-        let _ = install::clear_staging(&root);
+    pub fn load(paths: &AppPaths, events: EventHandler) -> Result<Self, BackendError> {
         Ok(Self {
-            registry: Mutex::new(Registry::load(&config_dir)),
-            config_dir,
-            root,
+            registry: Mutex::new(Registry::load(&paths.config)),
+            config_dir: paths.config.clone(),
+            root: paths.backends(),
+            events,
             client: reqwest::Client::builder()
                 .user_agent(USER_AGENT)
                 .connect_timeout(CONNECT_TIMEOUT)
@@ -116,7 +114,7 @@ impl BackendsState {
         registry.active().map(InstalledBackend::supports_gpu)
     }
 
-    fn registry(&self) -> Result<Registry, BackendError> {
+    pub fn registry(&self) -> Result<Registry, BackendError> {
         self.registry.lock().map(|r| r.clone()).map_err(poisoned)
     }
 
@@ -155,6 +153,108 @@ impl BackendsState {
         *installing = Some(sender);
         Ok((InstallSlot(self), receiver))
     }
+
+    pub fn clear_interrupted_installs(&self) {
+        // Leftovers only waste space, so a failure is not worth reporting
+        let _ = install::clear_staging(&self.root);
+    }
+
+    pub async fn catalog(&self, refresh: bool) -> Result<Catalog, BackendError> {
+        let release = self.latest_release(refresh).await?;
+        let (build, variants) = platform_variants(&release)?;
+        let hardware = tokio::task::spawn_blocking(HardwareInfo::collect)
+            .await
+            .map_err(std::io::Error::other)?;
+        let (recommended, reason) = choice::choose(&variants, &hardware.gpus)
+            .ok_or_else(|| BackendError::NoMatchingAsset("this machine".into()))?;
+
+        Ok(Catalog {
+            build,
+            published_at: release.published_at.clone(),
+            recommended: recommended.backend.to_string(),
+            reason,
+            variants: variants
+                .iter()
+                .filter(|v| choice::is_compatible(&v.backend, &hardware.gpus))
+                .map(VariantInfo::from)
+                .collect(),
+        })
+    }
+
+    pub async fn install(&self, variant: String) -> Result<Registry, BackendError> {
+        let (_slot, mut cancel) = self.claim_install()?;
+        let release = tokio::select! {
+            release = self.latest_release(false) => release?,
+            _ = cancel.wait_for(|cancelled| *cancelled) => return Err(BackendError::Cancelled),
+        };
+        let (build, variants) = platform_variants(&release)?;
+        let selected = variants
+            .iter()
+            .find(|v| v.backend.to_string() == variant)
+            .ok_or(BackendError::NoMatchingAsset(variant))?;
+
+        let id = format!("b{build}-{}", selected.backend);
+        let already_installed = self
+            .registry()?
+            .get(&id)
+            .is_some_and(|b| b.server_path.is_file());
+        if already_installed {
+            return self.set_active(&id);
+        }
+
+        let installed = install::install(
+            &self.client,
+            &self.root,
+            build,
+            selected,
+            cancel,
+            |progress| (self.events)(Event::InstallProgress(&progress)),
+        )
+        .await?;
+        self.update_registry(|registry| {
+            registry.add(installed);
+            registry.set_active(&id)
+        })
+    }
+
+    pub fn cancel_install(&self) {
+        if let Ok(installing) = self.installing.lock()
+            && let Some(sender) = installing.as_ref()
+        {
+            sender.send_replace(true);
+        }
+    }
+
+    pub fn set_active(&self, id: &str) -> Result<Registry, BackendError> {
+        self.update_registry(|registry| registry.set_active(id))
+    }
+
+    pub async fn uninstall(
+        &self,
+        id: &str,
+        runtime: &RuntimeManager,
+    ) -> Result<Registry, BackendError> {
+        // Held until the end, so installs and uninstalls never overlap
+        let _slot = self.claim_install()?;
+        let backend = self
+            .registry()?
+            .get(id)
+            .cloned()
+            .ok_or_else(|| BackendError::NotInstalled(id.into()))?;
+        if let Some(running) = runtime.running_backend().await
+            && running.starts_with(&backend.dir)
+        {
+            return Err(BackendError::InUse);
+        }
+        // The registry is a plain file: only ever delete folders the app created
+        if is_managed_dir(&self.root, &backend.dir) {
+            install::remove_dir(&backend.dir)?;
+        }
+        self.update_registry(|registry| {
+            registry.remove(id);
+            Ok(())
+        })
+    }
 }
 
 fn poisoned<T>(err: std::sync::PoisonError<T>) -> BackendError {
@@ -174,138 +274,21 @@ fn platform_variants(release: &Release) -> Result<(u64, Vec<Variant>), BackendEr
     Ok((build, variant::variants_for(release, platform)))
 }
 
-#[tauri::command]
-pub async fn get_backend_catalog(
-    state: State<'_, BackendsState>,
-    refresh: bool,
-) -> Result<Catalog, BackendError> {
-    let release = state.latest_release(refresh).await?;
-    let (build, variants) = platform_variants(&release)?;
-    let hardware = tauri::async_runtime::spawn_blocking(HardwareInfo::collect)
-        .await
-        .map_err(std::io::Error::other)?;
-    let (recommended, reason) = choice::choose(&variants, &hardware.gpus)
-        .ok_or_else(|| BackendError::NoMatchingAsset("this machine".into()))?;
-
-    Ok(Catalog {
-        build,
-        published_at: release.published_at.clone(),
-        recommended: recommended.backend.to_string(),
-        reason,
-        variants: variants
-            .iter()
-            .filter(|v| choice::is_compatible(&v.backend, &hardware.gpus))
-            .map(VariantInfo::from)
-            .collect(),
-    })
-}
-
-#[tauri::command]
-pub fn get_installed_backends(state: State<'_, BackendsState>) -> Result<Registry, BackendError> {
-    state.registry()
-}
-
-#[tauri::command]
-pub async fn install_backend(
-    app: AppHandle,
-    state: State<'_, BackendsState>,
-    variant: String,
-) -> Result<Registry, BackendError> {
-    let (_slot, mut cancel) = state.claim_install()?;
-    let release = tokio::select! {
-        release = state.latest_release(false) => release?,
-        _ = cancel.wait_for(|cancelled| *cancelled) => return Err(BackendError::Cancelled),
-    };
-    let (build, variants) = platform_variants(&release)?;
-    let selected = variants
-        .iter()
-        .find(|v| v.backend.to_string() == variant)
-        .ok_or(BackendError::NoMatchingAsset(variant))?;
-
-    let id = format!("b{build}-{}", selected.backend);
-    let already_installed = state
-        .registry()?
-        .get(&id)
-        .is_some_and(|b| b.server_path.is_file());
-    if already_installed {
-        return state.update_registry(|registry| registry.set_active(&id));
-    }
-
-    let installed = install::install(
-        &state.client,
-        &state.root,
-        build,
-        selected,
-        cancel,
-        |progress| {
-            // Emit failures only mean the window is gone
-            let _ = app.emit(PROGRESS_EVENT, progress);
-        },
-    )
-    .await?;
-    state.update_registry(|registry| {
-        registry.add(installed);
-        registry.set_active(&id)
-    })
-}
-
-#[tauri::command]
-pub fn cancel_backend_install(state: State<'_, BackendsState>) {
-    if let Ok(installing) = state.installing.lock()
-        && let Some(sender) = installing.as_ref()
-    {
-        sender.send_replace(true);
-    }
-}
-
-#[tauri::command]
-pub fn set_active_backend(
-    state: State<'_, BackendsState>,
-    id: String,
-) -> Result<Registry, BackendError> {
-    state.update_registry(|registry| registry.set_active(&id))
-}
-
-#[tauri::command]
-pub async fn uninstall_backend(
-    state: State<'_, BackendsState>,
-    runtime: State<'_, RuntimeManager>,
-    id: String,
-) -> Result<Registry, BackendError> {
-    // Held until the end, so installs and uninstalls never overlap
-    let _slot = state.claim_install()?;
-    let backend = state
-        .registry()?
-        .get(&id)
-        .cloned()
-        .ok_or_else(|| BackendError::NotInstalled(id.clone()))?;
-    if let Some(running) = runtime.running_backend().await
-        && running.starts_with(&backend.dir)
-    {
-        return Err(BackendError::InUse);
-    }
-    // The registry is a plain file: only ever delete folders the app created
-    if is_managed_dir(&state.root, &backend.dir) {
-        install::remove_dir(&backend.dir)?;
-    }
-    state.update_registry(|registry| {
-        registry.remove(&id);
-        Ok(())
-    })
-}
-
 fn is_managed_dir(root: &Path, dir: &Path) -> bool {
     dir.parent() == Some(root) && dir.file_name().is_some()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn state() -> BackendsState {
         BackendsState {
             config_dir: PathBuf::new(),
             root: PathBuf::new(),
+            events: Arc::new(|_| {}),
             client: reqwest::Client::new(),
             registry: Mutex::default(),
             release: tokio::sync::Mutex::new(None),

@@ -113,7 +113,7 @@ async fn install_staged(
         .map(|a| staging.join(&a.name))
         .collect();
     let target = files.clone();
-    let server = tauri::async_runtime::spawn_blocking(move || unpack_all(&archives, &target))
+    let server = tokio::task::spawn_blocking(move || unpack_all(&archives, &target))
         .await
         .map_err(io::Error::other)??;
     if *cancel.borrow() {

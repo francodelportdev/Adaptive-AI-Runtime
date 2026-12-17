@@ -1,9 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use tauri::{AppHandle, Manager};
-
 use crate::backends::Registry;
+use crate::paths::AppPaths;
 use crate::runtime::RuntimeSettings;
 
 // Misspelled identifier used before the first release
@@ -12,16 +11,14 @@ const OLD_IDENTIFIER: &str = "com.francodelport.adaptativeairuntime";
 type MigrationResult = Result<(), Box<dyn std::error::Error>>;
 
 // Must run before any window opens, because the webview creates the new data dir
-pub fn migrate_old_identifier(app: &AppHandle) -> MigrationResult {
-    let path = app.path();
-    let config_dir = path.app_config_dir()?;
+pub fn migrate_old_identifier(paths: &AppPaths) -> MigrationResult {
     // Some platforms use the same dir for several of these; the later ones are then no-ops
     let dirs = [
-        path.app_data_dir()?,
-        path.app_local_data_dir()?,
-        config_dir.clone(),
+        paths.data.clone(),
+        paths.local_data.clone(),
+        paths.config.clone(),
     ];
-    migrate(&dirs, &config_dir)
+    migrate(&dirs, &paths.config)
 }
 
 fn migrate(dirs: &[PathBuf], config_dir: &Path) -> MigrationResult {
@@ -82,7 +79,7 @@ fn relocate(path: &mut PathBuf, dirs: &[PathBuf]) -> bool {
 mod tests {
     use super::*;
 
-    const NEW_IDENTIFIER: &str = "com.francodelport.adaptive-ai-runtime";
+    use crate::paths::APP_IDENTIFIER;
 
     struct Dirs {
         root: PathBuf,
@@ -95,8 +92,8 @@ mod tests {
             let root =
                 std::env::temp_dir().join(format!("migration-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
-            let data = root.join("data").join(NEW_IDENTIFIER);
-            let config = root.join("config").join(NEW_IDENTIFIER);
+            let data = root.join("data").join(APP_IDENTIFIER);
+            let config = root.join("config").join(APP_IDENTIFIER);
             fs::create_dir_all(root.join("data")).expect("create");
             fs::create_dir_all(root.join("config")).expect("create");
             Self { root, data, config }

@@ -3,7 +3,7 @@ mod gguf;
 mod info;
 
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -29,8 +29,8 @@ pub fn load(path: &Path) -> Result<ParsedModel, ModelError> {
     })
 }
 
-pub fn analyze(path: PathBuf) -> Result<ModelInfo, ModelError> {
-    load(&path).map(|parsed| parsed.info)
+pub fn analyze(path: &Path) -> Result<ModelAnalysis, ModelError> {
+    load(path).map(|parsed| ModelAnalysis::new(parsed.info))
 }
 
 const DEFAULT_ESTIMATE_CONTEXT: u64 = 4096;
@@ -67,12 +67,4 @@ impl ModelAnalysis {
             .collect();
         Self { info, kv_cache }
     }
-}
-
-#[tauri::command]
-pub async fn analyze_model(path: String) -> Result<ModelAnalysis, ModelError> {
-    tauri::async_runtime::spawn_blocking(move || analyze(PathBuf::from(path)))
-        .await
-        .map_err(|e| ModelError::Task(e.to_string()))?
-        .map(ModelAnalysis::new)
 }
