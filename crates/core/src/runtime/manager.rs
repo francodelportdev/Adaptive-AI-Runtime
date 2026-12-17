@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use std::process::Command as StdCommand;
-use tauri::{AppHandle, Emitter, Runtime};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::{Mutex, Notify};
 
@@ -14,9 +13,7 @@ use super::args::{LOCALHOST, LaunchConfig, build_args};
 use super::error::{ErrorPayload, RuntimeError};
 use super::logs::{Failure, LogBuffer, LogLine, LogStream, classify_failure};
 use super::spawn::{ManagedChild, Spawner};
-
-pub const STATE_EVENT: &str = "runtime-state";
-pub const LOG_EVENT: &str = "runtime-log";
+use crate::events::{Event, EventHandler};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const HEALTH_REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
@@ -77,10 +74,11 @@ pub struct RuntimeManager {
     generation: Arc<std::sync::Mutex<Option<Arc<Notify>>>>,
     pub client: reqwest::Client,
     spawner: Spawner,
+    events: EventHandler,
 }
 
 impl RuntimeManager {
-    pub fn new() -> Result<Self, RuntimeError> {
+    pub fn new(events: EventHandler, tokio: tokio::runtime::Handle) -> Result<Self, RuntimeError> {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(5))
             .no_proxy()
@@ -95,7 +93,8 @@ impl RuntimeManager {
             logs: Arc::new(LogBuffer::default()),
             generation: Arc::default(),
             client,
-            spawner: Spawner::new(tauri::async_runtime::handle().inner().clone())?,
+            spawner: Spawner::new(tokio)?,
+            events,
         })
     }
 
@@ -120,15 +119,14 @@ impl RuntimeManager {
         }
     }
 
-    pub async fn start<R: Runtime>(
+    pub async fn start(
         &self,
-        app: &AppHandle<R>,
         backend: &Path,
         model: &Path,
         config: LaunchConfig,
         health_timeout: Duration,
     ) -> Result<RuntimeStatus, RuntimeError> {
-        self.stop(app).await;
+        self.stop().await;
         self.logs.clear();
 
         let port = free_port()?;
@@ -142,10 +140,10 @@ impl RuntimeManager {
         let child = &mut managed.child;
 
         if let Some(stdout) = child.stdout.take() {
-            self.spawn_log_reader(app, stdout, LogStream::Stdout);
+            self.spawn_log_reader(stdout, LogStream::Stdout);
         }
         if let Some(stderr) = child.stderr.take() {
-            self.spawn_log_reader(app, stderr, LogStream::Stderr);
+            self.spawn_log_reader(stderr, LogStream::Stderr);
         }
 
         let status = RuntimeStatus {
@@ -172,17 +170,16 @@ impl RuntimeManager {
             inner.status = status.clone();
             inner.session
         };
-        emit_state(app, &status);
+        self.emit_state(&status);
 
         let manager = self.clone();
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            manager.supervise(&app, session, port, health_timeout).await;
+        tokio::spawn(async move {
+            manager.supervise(session, port, health_timeout).await;
         });
         Ok(status)
     }
 
-    pub async fn stop<R: Runtime>(&self, app: &AppHandle<R>) -> RuntimeStatus {
+    pub async fn stop(&self) -> RuntimeStatus {
         self.cancel_generation();
         let child = {
             let mut inner = self.inner.lock().await;
@@ -194,7 +191,7 @@ impl RuntimeManager {
             kill(child).await;
         }
         let status = RuntimeStatus::stopped();
-        emit_state(app, &status);
+        self.emit_state(&status);
         status
     }
 
@@ -223,30 +220,23 @@ impl RuntimeManager {
         }
     }
 
-    fn spawn_log_reader<R: Runtime, S>(&self, app: &AppHandle<R>, stream: S, kind: LogStream)
+    fn spawn_log_reader<S>(&self, stream: S, kind: LogStream)
     where
         S: AsyncRead + Unpin + Send + 'static,
     {
         let logs = Arc::clone(&self.logs);
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
+        let events = self.events.clone();
+        tokio::spawn(async move {
             let mut lines = BufReader::new(stream).lines();
             while let Ok(Some(text)) = lines.next_line().await {
                 let line = LogLine { stream: kind, text };
-                // Emit failures only mean the window is gone; the buffer still has the line
-                let _ = app.emit(LOG_EVENT, &line);
+                events(Event::RuntimeLog(&line));
                 logs.push(line);
             }
         });
     }
 
-    async fn supervise<R: Runtime>(
-        &self,
-        app: &AppHandle<R>,
-        session: u64,
-        port: u16,
-        health_timeout: Duration,
-    ) {
+    async fn supervise(&self, session: u64, port: u16, health_timeout: Duration) {
         let started = Instant::now();
         let health_url = format!("http://{LOCALHOST}:{port}/health");
 
@@ -274,7 +264,7 @@ impl RuntimeManager {
                         Some(Failure::PortInUse) => RuntimeError::PortInUse,
                         None => RuntimeError::ExitedUnexpectedly(code),
                     };
-                    self.fail(app, session, &error).await;
+                    self.fail(session, &error).await;
                     return;
                 }
                 inner.status.state
@@ -289,7 +279,7 @@ impl RuntimeManager {
                 if let Some(child) = child {
                     kill(child).await;
                 }
-                self.fail(app, session, &error).await;
+                self.fail(session, &error).await;
                 return;
             }
 
@@ -311,12 +301,12 @@ impl RuntimeManager {
                     return;
                 }
                 inner.status.state = next;
-                emit_state(app, &inner.status);
+                self.emit_state(&inner.status);
             }
         }
     }
 
-    async fn fail<R: Runtime>(&self, app: &AppHandle<R>, session: u64, error: &RuntimeError) {
+    async fn fail(&self, session: u64, error: &RuntimeError) {
         let mut inner = self.inner.lock().await;
         if inner.session != session {
             return;
@@ -324,7 +314,11 @@ impl RuntimeManager {
         inner.status.state = RuntimeState::Error;
         inner.status.port = None;
         inner.status.error = Some(error.payload());
-        emit_state(app, &inner.status);
+        self.emit_state(&inner.status);
+    }
+
+    fn emit_state(&self, status: &RuntimeStatus) {
+        (self.events)(Event::RuntimeState(status));
     }
 }
 
@@ -332,10 +326,6 @@ async fn kill(mut managed: ManagedChild) {
     let _ = managed.child.start_kill();
     // Reap the process so it does not linger as a zombie
     let _ = tokio::time::timeout(STOP_TIMEOUT, managed.child.wait()).await;
-}
-
-fn emit_state<R: Runtime>(app: &AppHandle<R>, status: &RuntimeStatus) {
-    let _ = app.emit(STATE_EVENT, status);
 }
 
 // The OS picks a free port; it is released right before llama-server binds it

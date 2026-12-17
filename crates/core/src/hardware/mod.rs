@@ -7,12 +7,8 @@ mod sysfs;
 use serde::Serialize;
 
 pub use cpu::CpuInfo;
-#[cfg(test)]
-pub use gpu::GpuSource;
-pub use gpu::{CudaSupport, GpuInfo, GpuMemoryType, GpuVendor};
-pub use memory::MemoryInfo;
-#[cfg(test)]
-pub use memory::SwapInfo;
+pub use gpu::{CudaSupport, GpuInfo, GpuMemoryType, GpuSource, GpuVendor};
+pub use memory::{MemoryInfo, SwapInfo};
 pub use storage::DiskInfo;
 
 #[derive(Debug, thiserror::Error)]
@@ -83,19 +79,4 @@ impl HardwareInfo {
             errors,
         }
     }
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandError {
-    pub message: String,
-}
-
-#[tauri::command]
-pub async fn get_hardware_info() -> Result<HardwareInfo, CommandError> {
-    tauri::async_runtime::spawn_blocking(HardwareInfo::collect)
-        .await
-        .map_err(|e| CommandError {
-            message: e.to_string(),
-        })
 }

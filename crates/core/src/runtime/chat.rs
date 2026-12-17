@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::ipc::Channel;
 
 use super::args::LOCALHOST;
 use super::error::RuntimeError;
@@ -39,7 +38,7 @@ pub enum ChatEvent {
 pub async fn stream_chat(
     manager: &RuntimeManager,
     messages: Vec<ChatMessage>,
-    channel: &Channel<ChatEvent>,
+    on_event: impl Fn(ChatEvent) -> Result<(), RuntimeError>,
 ) -> Result<(), RuntimeError> {
     let port = manager.ready_port().await?;
     let cancelled = manager.begin_generation();
@@ -63,7 +62,7 @@ pub async fn stream_chat(
     'stream: loop {
         let chunk = tokio::select! {
             _ = cancelled.notified() => {
-                send(channel, ChatEvent::Cancelled)?;
+                on_event(ChatEvent::Cancelled)?;
                 return Ok(());
             }
             chunk = response.chunk() => chunk?,
@@ -81,7 +80,7 @@ pub async fn stream_chat(
                     timings: chunk_timings,
                 } => {
                     if let Some(text) = content.filter(|t| !t.is_empty()) {
-                        send(channel, ChatEvent::Token { text })?;
+                        on_event(ChatEvent::Token { text })?;
                     }
                     finish_reason = reason.or(finish_reason);
                     timings = chunk_timings.or(timings);
@@ -90,17 +89,8 @@ pub async fn stream_chat(
         }
     }
 
-    send(
-        channel,
-        ChatEvent::Done {
-            finish_reason,
-            timings,
-        },
-    )
-}
-
-fn send(channel: &Channel<ChatEvent>, event: ChatEvent) -> Result<(), RuntimeError> {
-    channel
-        .send(event)
-        .map_err(|e| RuntimeError::Http(format!("could not reach the window: {e}")))
+    on_event(ChatEvent::Done {
+        finish_reason,
+        timings,
+    })
 }

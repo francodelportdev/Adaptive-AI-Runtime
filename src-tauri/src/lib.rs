@@ -1,60 +1,88 @@
-mod backends;
-mod hardware;
-mod migration;
-mod model;
-mod recommender;
-mod runtime;
+mod commands;
 
-use tauri::{Manager, RunEvent};
+use std::sync::Arc;
+
+use adaptive_runtime_core::{AppPaths, Engine, Event, EventHandler, migrate_old_identifier};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
+
+const STATE_EVENT: &str = "runtime-state";
+const LOG_EVENT: &str = "runtime-log";
+const INSTALL_EVENT: &str = "backend-install";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let paths = AppPaths::resolve().expect("error while resolving the app directories");
+    // Must run before any window opens, because the webview creates the new data dir.
+    // The app still works without the old data, so a failure must not stop it from starting
+    if let Err(error) = migrate_old_identifier(&paths) {
+        eprintln!("could not migrate data from the old app identifier: {error}");
+    }
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(recommender::ProfileCache::default())
-        .manage(runtime::DeviceCache::default())
-        .setup(|app| {
-            app.manage(runtime::SettingsState::load(app.handle())?);
-            app.manage(backends::BackendsState::load(app.handle())?);
-            app.manage(runtime::RuntimeManager::new()?);
+        .setup(move |app| {
+            let tokio = tauri::async_runtime::handle().inner().clone();
+            let engine = Engine::new(&paths, forward_events(app.handle().clone()), tokio)?;
+            engine.clear_interrupted_installs();
+            app.manage(engine);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            hardware::get_hardware_info,
-            model::analyze_model,
-            recommender::recommend_plan,
-            recommender::evaluate_plan,
-            backends::get_backend_catalog,
-            backends::get_installed_backends,
-            backends::install_backend,
-            backends::cancel_backend_install,
-            backends::set_active_backend,
-            backends::uninstall_backend,
-            runtime::get_backend,
-            runtime::get_custom_backend_path,
-            runtime::set_backend_path,
-            runtime::start_runtime,
-            runtime::stop_runtime,
-            runtime::get_runtime_status,
-            runtime::get_runtime_logs,
-            runtime::chat_send,
-            runtime::cancel_chat
+            commands::get_hardware_info,
+            commands::analyze_model,
+            commands::recommend_plan,
+            commands::evaluate_plan,
+            commands::get_backend_catalog,
+            commands::get_installed_backends,
+            commands::install_backend,
+            commands::cancel_backend_install,
+            commands::set_active_backend,
+            commands::uninstall_backend,
+            commands::get_backend,
+            commands::get_custom_backend_path,
+            commands::set_backend_path,
+            commands::start_runtime,
+            commands::stop_runtime,
+            commands::get_runtime_status,
+            commands::get_runtime_logs,
+            commands::chat_send,
+            commands::cancel_chat
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    // The app still works without the old data, so a failure must not stop it from starting
-    if let Err(error) = migration::migrate_old_identifier(app.handle()) {
-        eprintln!("could not migrate data from the old app identifier: {error}");
-    }
-
     app.run(|app, event| {
         // Never leave llama-server running after the app closes
         if let RunEvent::Exit = event
-            && let Some(manager) = app.try_state::<runtime::RuntimeManager>()
+            && let Some(engine) = app.try_state::<Engine>()
         {
-            tauri::async_runtime::block_on(manager.shutdown());
+            tauri::async_runtime::block_on(engine.shutdown());
         }
     });
+}
+
+fn forward_events(app: AppHandle) -> EventHandler {
+    Arc::new(move |event| {
+        // Emit failures only mean the window is gone
+        let _ = match event {
+            Event::RuntimeState(status) => app.emit(STATE_EVENT, status),
+            Event::RuntimeLog(line) => app.emit(LOG_EVENT, line),
+            Event::InstallProgress(progress) => app.emit(INSTALL_EVENT, progress),
+        };
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use adaptive_runtime_core::APP_IDENTIFIER;
+
+    #[test]
+    fn core_uses_the_directories_of_this_app() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("json");
+        assert_eq!(config["identifier"], APP_IDENTIFIER);
+        // Would make Tauri resolve different directories than the core
+        assert!(config["app"]["appDirectoriesOverride"].is_null());
+    }
 }

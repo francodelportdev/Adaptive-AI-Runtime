@@ -1,9 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
 use super::error::RuntimeError;
+use crate::paths::AppPaths;
 
 const SETTINGS_FILE: &str = "settings.json";
 // Loading a large model from a slow HDD can take minutes
@@ -40,6 +42,39 @@ impl RuntimeSettings {
             .map_err(|e| RuntimeError::Settings(e.to_string()))?;
         fs::write(config_dir.join(SETTINGS_FILE), json)?;
         Ok(())
+    }
+}
+
+pub struct SettingsState {
+    config_dir: PathBuf,
+    settings: Mutex<RuntimeSettings>,
+}
+
+impl SettingsState {
+    pub fn load(paths: &AppPaths) -> Self {
+        Self {
+            settings: Mutex::new(RuntimeSettings::load(&paths.config)),
+            config_dir: paths.config.clone(),
+        }
+    }
+
+    pub fn current(&self) -> Result<RuntimeSettings, RuntimeError> {
+        self.lock().map(|s| s.clone())
+    }
+
+    pub fn set_llama_server_path(&self, path: Option<PathBuf>) -> Result<(), RuntimeError> {
+        let updated = {
+            let mut current = self.lock()?;
+            current.llama_server_path = path;
+            current.clone()
+        };
+        updated.save(&self.config_dir)
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, RuntimeSettings>, RuntimeError> {
+        self.settings
+            .lock()
+            .map_err(|e| RuntimeError::Settings(e.to_string()))
     }
 }
 

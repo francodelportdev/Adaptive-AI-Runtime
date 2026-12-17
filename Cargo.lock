@@ -6,6 +6,20 @@ version = 4
 name = "adaptive-ai-runtime"
 version = "0.1.0"
 dependencies = [
+ "adaptive-runtime-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+]
+
+[[package]]
+name = "adaptive-runtime-core"
+version = "0.1.0"
+dependencies = [
+ "dirs",
  "flate2",
  "libc",
  "nvml-wrapper",
@@ -15,10 +29,6 @@ dependencies = [
  "sha2",
  "sysinfo",
  "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
  "thiserror 2.0.21",
  "tokio",
  "windows-sys 0.101.0",
