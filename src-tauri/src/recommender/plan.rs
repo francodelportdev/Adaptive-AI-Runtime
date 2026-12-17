@@ -495,6 +495,7 @@ mod tests {
             vram_total_bytes: available,
             vram_available_bytes: available,
             source: GpuSource::Sysfs,
+            cuda: None,
         }
     }
 
