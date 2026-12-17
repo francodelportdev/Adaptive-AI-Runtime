@@ -17,6 +17,8 @@ pub enum BenchmarkError {
     Unavailable(String),
     #[error("llama-bench failed: {0}")]
     Failed(String),
+    #[error("{0} did not finish a run in time")]
+    TimedOut(String),
     #[error("thread counts must be greater than zero")]
     InvalidThreads,
     #[error(transparent)]
@@ -37,6 +39,7 @@ impl BenchmarkError {
             Self::Cancelled => "cancelled",
             Self::Unavailable(_) => "unavailable",
             Self::Failed(_) => "failed",
+            Self::TimedOut(_) => "timedOut",
             Self::InvalidThreads => "invalidThreads",
             Self::Plan(_) => "plan",
             Self::Runtime(_) | Self::Backend(_) => "backend",

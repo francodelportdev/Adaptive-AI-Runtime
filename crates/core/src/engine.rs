@@ -141,12 +141,7 @@ impl Engine {
                 .map(thread_candidates)
                 .ok_or(RecommendError::HardwareUnavailable)?,
         };
-        let request = BenchmarkRequest {
-            server: server.into(),
-            model: model.to_path_buf(),
-            threads,
-            gpu_layers: plan.gpu_layers,
-        };
+        let request = BenchmarkRequest::new(server.into(), model, threads, plan.gpu_layers);
         let results = self.run_benchmark(&request, &mut cancel, 0, 1).await?;
         let best_threads = fastest(&results)
             .map(|best| best.threads)
@@ -191,11 +186,8 @@ impl Engine {
             .await?;
         // The same thread count for both, so only the backend differs
         let threads = active_plan.threads.unwrap_or(1);
-        let request = |server: PathBuf, plan: &Plan| BenchmarkRequest {
-            server,
-            model: model.to_path_buf(),
-            threads: vec![threads],
-            gpu_layers: plan.gpu_layers,
+        let request = |server: PathBuf, plan: &Plan| {
+            BenchmarkRequest::new(server, model, vec![threads], plan.gpu_layers)
         };
 
         let active_request = request(info.path.into(), &active_plan);

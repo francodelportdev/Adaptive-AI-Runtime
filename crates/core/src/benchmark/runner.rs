@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::sync::watch;
@@ -17,6 +18,8 @@ const PROMPT_TOKENS: &str = "32";
 const GENERATED_TOKENS: &str = "16";
 // With two, a single disturbed run already leaves nothing to compare it with
 const REPETITIONS: &str = "3";
+// Longest silence allowed: some backends take minutes per run on unsuitable hardware
+const STALL_LIMIT: Duration = Duration::from_secs(120);
 const MAX_ERROR_CHARS: usize = 300;
 
 #[derive(Debug, Clone)]
@@ -25,6 +28,19 @@ pub struct BenchmarkRequest {
     pub model: PathBuf,
     pub threads: Vec<usize>,
     pub gpu_layers: u64,
+    pub stall_limit: Duration,
+}
+
+impl BenchmarkRequest {
+    pub fn new(server: PathBuf, model: &Path, threads: Vec<usize>, gpu_layers: u64) -> Self {
+        Self {
+            server,
+            model: model.to_path_buf(),
+            threads,
+            gpu_layers,
+            stall_limit: STALL_LIMIT,
+        }
+    }
 }
 
 fn bench_path(server: &Path) -> Option<PathBuf> {
@@ -72,28 +88,38 @@ pub async fn run(
         let mut json = Vec::new();
         let read_errors = async {
             let mut lines = BufReader::new(stderr).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            while let Ok(Some(line)) =
+                tokio::time::timeout(request.stall_limit, lines.next_line()).await?
+            {
                 if let Some((completed, total)) = parse_progress(&line) {
                     on_progress(completed, total);
                 } else if !line.trim().is_empty() {
                     last_line = line;
                 }
             }
+            Ok::<_, std::io::Error>(())
         };
-        let (read, ()) = tokio::join!(stdout.read_to_end(&mut json), read_errors);
-        read?;
+        tokio::try_join!(stdout.read_to_end(&mut json), read_errors)?;
         Ok::<_, std::io::Error>((child.wait().await?, json))
     };
     // Drops the guard returned by `wait_for`, which must not be held across an await
     let cancelled = async {
         let _ = cancel.wait_for(|cancelled| *cancelled).await;
     };
-    let (status, json) = tokio::select! {
-        finished = finished => finished?,
+    let outcome = tokio::select! {
+        finished = finished => finished,
         () = cancelled => {
             let _ = managed.child.kill().await;
             return Err(BenchmarkError::Cancelled);
         }
+    };
+
+    let (status, json) = match outcome {
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+            let _ = managed.child.kill().await;
+            return Err(BenchmarkError::TimedOut(bench.display().to_string()));
+        }
+        outcome => outcome?,
     };
 
     let failed = |reason: &str| {
@@ -136,12 +162,22 @@ mod tests {
             cancel: &mut watch::Receiver<bool>,
             on_progress: impl FnMut(u32, u32),
         ) -> Result<Vec<BenchmarkResult>, BenchmarkError> {
+            self.run_with_limit(STALL_LIMIT, cancel, on_progress).await
+        }
+
+        async fn run_with_limit(
+            &self,
+            stall_limit: Duration,
+            cancel: &mut watch::Receiver<bool>,
+            on_progress: impl FnMut(u32, u32),
+        ) -> Result<Vec<BenchmarkResult>, BenchmarkError> {
             let spawner = Spawner::new(tokio::runtime::Handle::current()).expect("spawner");
             let request = BenchmarkRequest {
                 server: self.0.join("llama-server"),
                 model: "/models/a b.gguf".into(),
                 threads: vec![2, 4],
                 gpu_layers: 0,
+                stall_limit,
             };
             tokio::time::timeout(
                 Duration::from_secs(20),
@@ -208,6 +244,16 @@ cat '{fixture}'"
             })
             .await;
         assert!(matches!(result, Err(BenchmarkError::Cancelled)));
+    }
+
+    #[tokio::test]
+    async fn gives_up_on_a_stalled_benchmark() {
+        let backend = FakeBackend::new("stalled", "exec sleep 60");
+        let (_sender, mut cancel) = watch::channel(false);
+        let result = backend
+            .run_with_limit(Duration::from_millis(200), &mut cancel, |_, _| {})
+            .await;
+        assert!(matches!(result, Err(BenchmarkError::TimedOut(_))));
     }
 
     #[tokio::test]
