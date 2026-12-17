@@ -18,6 +18,8 @@ interface RuntimeContextValue {
   status: RuntimeStatus;
   logs: LogLine[];
   backend: BackendState;
+  // Set in Settings; overrides managed backends even when it does not work
+  customPath: string | null;
   refreshBackend: () => void;
   setBackendPath: (path: string | null) => Promise<RuntimeErrorInfo | null>;
   start: (modelPath: string, contextSize: number) => Promise<RuntimeErrorInfo | null>;
@@ -33,7 +35,10 @@ export function RuntimeProvider({ children }: { children: ReactNode }) {
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [backend, setBackend] = useState<BackendState>({ status: "checking" });
 
+  const [customPath, setCustomPath] = useState<string | null>(null);
+
   const refreshBackend = useCallback(() => {
+    void invokeCommand("get_custom_backend_path").then(setCustomPath);
     setBackend({ status: "checking" });
     invokeCommand("get_backend")
       .then((info) => setBackend({ status: "found", info }))
@@ -59,11 +64,15 @@ export function RuntimeProvider({ children }: { children: ReactNode }) {
     try {
       const info = await invokeCommand("set_backend_path", { path });
       setBackend({ status: "found", info });
+      setCustomPath(path);
       return null;
     } catch (err: unknown) {
       const error = toRuntimeError(err);
       // A rejected custom path is not saved, so the previous backend still applies
-      if (path === null) setBackend({ status: "missing", error });
+      if (path === null) {
+        setBackend({ status: "missing", error });
+        setCustomPath(await invokeCommand("get_custom_backend_path"));
+      }
       return error;
     }
   }, []);
@@ -83,8 +92,8 @@ export function RuntimeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, logs, backend, refreshBackend, setBackendPath, start, stop }),
-    [status, logs, backend, refreshBackend, setBackendPath, start, stop],
+    () => ({ status, logs, backend, customPath, refreshBackend, setBackendPath, start, stop }),
+    [status, logs, backend, customPath, refreshBackend, setBackendPath, start, stop],
   );
   return <RuntimeContext.Provider value={value}>{children}</RuntimeContext.Provider>;
 }

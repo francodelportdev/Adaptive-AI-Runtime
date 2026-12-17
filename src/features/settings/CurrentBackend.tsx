@@ -20,7 +20,7 @@ export function CurrentBackend() {
           <p className="mt-1 truncate font-mono text-xs text-neutral-400" title={backend.info.path}>
             {backend.info.path}
           </p>
-          <p className="text-xs text-neutral-500">{t(`settings.llamaServer.sources.${backend.info.source}`)}</p>
+          <p className="mt-1 text-xs text-neutral-300">{t("settings.llamaServer.activeSource")} {t(`settings.llamaServer.sources.${backend.info.source}`)}</p>
         </>
       )}
       {backend.status === "missing" && (

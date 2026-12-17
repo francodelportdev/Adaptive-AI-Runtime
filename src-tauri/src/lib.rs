@@ -31,6 +31,7 @@ pub fn run() {
             backends::set_active_backend,
             backends::uninstall_backend,
             runtime::get_backend,
+            runtime::get_custom_backend_path,
             runtime::set_backend_path,
             runtime::start_runtime,
             runtime::stop_runtime,

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Card } from "../../../components/Card";
 import { InfoList } from "../../../components/InfoList";
 import { formatBytes } from "../../../lib/format";
+import { CustomPathNotice } from "../../backends/components/CustomPathNotice";
 import type { PlanStatus, Reason, ReasonParam } from "../types";
 import { RunPlanButton } from "../../runtime/components/RunPlanButton";
 import { useRecommendation } from "../useRecommendation";
@@ -25,7 +26,7 @@ interface RecommendationCardProps {
 export function RecommendationCard({ modelPath, onRunStarted }: RecommendationCardProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
-  const { recommended, plan, loading, error, evaluate } = useRecommendation(modelPath);
+  const { recommended, plan, loading, error, evaluate, refresh } = useRecommendation(modelPath);
   const [context, setContext] = useState<number | null>(null);
 
   const number = (n: number) => new Intl.NumberFormat(locale).format(n);
@@ -55,6 +56,7 @@ export function RecommendationCard({ modelPath, onRunStarted }: RecommendationCa
     );
   }
 
+  const suggestedVariant = plan.reasons.find((r) => r.key === "backendWithoutGpu")?.params.variant;
   const selected = context ?? plan.contextSize;
   const { ram, vram } = plan.memory;
   const bytes = (value: number) => formatBytes(value, locale);
@@ -139,6 +141,16 @@ export function RecommendationCard({ modelPath, onRunStarted }: RecommendationCa
             onChange={(value) => {
               setContext(value);
               evaluate(value);
+            }}
+          />
+        )}
+
+        {suggestedVariant?.type === "text" && (
+          <CustomPathNotice
+            suggestedVariant={suggestedVariant.value}
+            onCleared={() => {
+              setContext(null);
+              refresh();
             }}
           />
         )}

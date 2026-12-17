@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/Button";
-import { useRuntime } from "../../runtime/RuntimeProvider";
 import { CurrentBackend } from "../../settings/CurrentBackend";
 import { LlamaServerSettings } from "../../settings/LlamaServerSettings";
 import { useBackends } from "../BackendsProvider";
 import { BackendCatalogView } from "./BackendCatalogView";
 import { BackendErrorMessage } from "./BackendErrorMessage";
+import { CustomPathNotice } from "./CustomPathNotice";
 import { InstalledBackends } from "./InstalledBackends";
 import { InstallProgressBar } from "./InstallProgressBar";
 
 export function BackendsSettings() {
   const { t } = useTranslation();
-  const { backend } = useRuntime();
   const { catalog, catalogError, checking, registry, installing, error, loadCatalog } = useBackends();
   const [checked, setChecked] = useState(false);
 
@@ -36,9 +35,7 @@ export function BackendsSettings() {
       </div>
 
       <CurrentBackend />
-      {backend.status === "found" && backend.info.source === "settings" && registry.active && (
-        <p className="text-xs text-amber-400">{t("backends.customPathWins")}</p>
-      )}
+      <CustomPathNotice />
 
       {checking && !catalog && <p className="text-sm text-neutral-400">{t("backends.loading")}</p>}
       {catalog && <BackendCatalogView catalog={catalog} />}

@@ -7,14 +7,9 @@ import { useRuntime } from "../runtime/RuntimeProvider";
 
 export function LlamaServerSettings() {
   const { t } = useTranslation();
-  const { backend, setBackendPath, refreshBackend } = useRuntime();
+  const { customPath, setBackendPath, refreshBackend } = useRuntime();
   const [saving, setSaving] = useState(false);
   const [rejected, setRejected] = useState<RuntimeErrorInfo | null>(null);
-
-  // A saved path that stopped working is reported as invalid, and must still be clearable
-  const usesCustomPath =
-    (backend.status === "found" && backend.info.source === "settings") ||
-    (backend.status === "missing" && backend.error.kind === "backendInvalid");
 
   const apply = async (path: string | null) => {
     setSaving(true);
@@ -45,7 +40,7 @@ export function LlamaServerSettings() {
         <Button onClick={() => void browse()} disabled={saving}>
           {t("settings.llamaServer.browse")}
         </Button>
-        {usesCustomPath && (
+        {customPath !== null && (
           <Button onClick={() => void apply(null)} disabled={saving}>
             {t("settings.llamaServer.clearCustomPath")}
           </Button>

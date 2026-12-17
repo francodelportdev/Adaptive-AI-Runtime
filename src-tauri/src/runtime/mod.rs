@@ -81,6 +81,13 @@ pub async fn get_backend(
 }
 
 #[tauri::command]
+pub fn get_custom_backend_path(
+    settings: State<'_, SettingsState>,
+) -> Result<Option<PathBuf>, RuntimeError> {
+    Ok(settings.current()?.llama_server_path)
+}
+
+#[tauri::command]
 pub async fn set_backend_path(
     settings: State<'_, SettingsState>,
     backends: State<'_, BackendsState>,

@@ -24,6 +24,7 @@ export interface Commands {
   set_active_backend: { args: { id: string }; result: BackendRegistry };
   uninstall_backend: { args: { id: string }; result: BackendRegistry };
   get_backend: { args: undefined; result: BackendInfo };
+  get_custom_backend_path: { args: undefined; result: string | null };
   set_backend_path: { args: { path: string | null }; result: BackendInfo };
   start_runtime: { args: { modelPath: string; contextSize: number }; result: RuntimeStatus };
   stop_runtime: { args: undefined; result: RuntimeStatus };

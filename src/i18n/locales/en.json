@@ -36,7 +36,8 @@
       "browse": "Choose file…",
       "recheck": "Check again",
       "rejected": "That file was not saved.",
-      "clearCustomPath": "Stop using custom path"
+      "clearCustomPath": "Stop using custom path",
+      "activeSource": "Active source:"
     }
   },
   "languages": {
@@ -294,7 +295,6 @@
     "uninstall": "Uninstall",
     "cancel": "Cancel",
     "advanced": "Advanced",
-    "customPathWins": "A custom path is set under Advanced, so the active managed backend is not used.",
     "reasons": {
       "nvidiaCuda": "NVIDIA GPU with dedicated VRAM: CUDA matches your driver and GPU.",
       "nvidiaVulkanFallback": "NVIDIA GPU without a compatible CUDA build or driver: Vulkan is the fallback.",
@@ -330,6 +330,15 @@
       "notInstalled": "This backend is not installed.",
       "io": "A file could not be read or written.",
       "unknown": "Something went wrong."
-    }
+    },
+    "customPath": {
+      "title": "Custom llama-server in use",
+      "overrides": "It takes priority over the managed backends.",
+      "clearForVariant": "The plan suggests the {{variant}} variant. Clear the custom path to use it.",
+      "managedReady": "Managed backend ready: build {{build}} ({{variant}}).",
+      "noManaged": "No managed backend is active yet. Install one from Settings to switch to it.",
+      "useManaged": "Use managed backend"
+    },
+    "activeOverridden": "Selected, not in use"
   }
 }
