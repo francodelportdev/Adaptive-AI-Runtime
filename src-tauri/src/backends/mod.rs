@@ -1,6 +1,8 @@
 mod choice;
 mod error;
 mod install;
+#[cfg(all(test, unix))]
+mod install_tests;
 mod registry;
 mod release;
 mod variant;
