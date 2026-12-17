@@ -44,7 +44,7 @@ export interface LogLine {
 
 export interface BackendInfo {
   path: string;
-  source: "settings" | "systemPath";
+  source: "settings" | "managed" | "systemPath";
   build: number | null;
   commit: string | null;
 }
