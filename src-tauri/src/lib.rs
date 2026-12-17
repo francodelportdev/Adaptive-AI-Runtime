@@ -1,5 +1,6 @@
 mod backends;
 mod hardware;
+mod migration;
 mod model;
 mod recommender;
 mod runtime;
@@ -42,6 +43,11 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
+
+    // The app still works without the old data, so a failure must not stop it from starting
+    if let Err(error) = migration::migrate_old_identifier(app.handle()) {
+        eprintln!("could not migrate data from the old app identifier: {error}");
+    }
 
     app.run(|app, event| {
         // Never leave llama-server running after the app closes
