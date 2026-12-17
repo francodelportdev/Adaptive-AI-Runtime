@@ -123,6 +123,12 @@
       "title": "Perfil de inferencia",
       "cpu": "Inferencia en CPU",
       "gpu": "Inferencia en GPU"
+    },
+    "power": {
+      "title": "El ahorro de energía de la CPU está activado",
+      "explanation": "Tu sistema prioriza el ahorro de energía ({{setting}}), lo que puede hacer que los modelos vayan mucho más lentos. Elige un modo de rendimiento en los ajustes del sistema para ir a toda velocidad; esta aplicación nunca lo cambia.",
+      "pluggedIn": "El equipo está enchufado.",
+      "onBattery": "El equipo funciona con batería."
     }
   },
   "models": {
@@ -205,7 +211,9 @@
       "swapNotCounted": "El swap ({{swap}}) no se cuenta como memoria utilizable: ejecutar un modelo desde swap o zram es demasiado lento.",
       "threadsFromPhysicalCores": "Usa {{threads}} hilos de CPU, uno por núcleo físico.",
       "threadsUnknown": "Se desconoce el número de núcleos físicos, así que el número de hilos queda en manos del runtime.",
-      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU."
+      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU.",
+      "threadsMeasured": "Usa {{threads}} hilos de CPU, el número más rápido medido en este equipo ({{speed}} tok/s).",
+      "cpuPowerSaving": "La CPU está en un modo de ahorro de energía ({{setting}}), lo que puede hacer las respuestas mucho más lentas. Elige un modo de rendimiento en los ajustes del sistema para ir a toda velocidad."
     },
     "errors": {
       "model": "No se pudo leer el archivo del modelo.",
@@ -240,7 +248,8 @@
       "starting": "Iniciando…",
       "checkingBackend": "Buscando llama-server…",
       "noBackend": "No se encontró llama-server. Instala un backend en Ajustes.",
-      "doesNotFit": "Este plan no cabe en memoria. Elige un contexto menor."
+      "doesNotFit": "Este plan no cabe en memoria. Elige un contexto menor.",
+      "benchmarkRunning": "Espera a que termine la medición."
     },
     "errors": {
       "backendNotFound": "No se encontró llama-server. Instala un backend en Ajustes.",
@@ -256,7 +265,8 @@
       "http": "La petición a llama-server falló.",
       "settings": "No se pudieron guardar los ajustes.",
       "io": "No se pudo iniciar llama-server.",
-      "unknown": "Algo salió mal."
+      "unknown": "Algo salió mal.",
+      "benchmarkRunning": "Hay una medición en curso. Espera a que termine o cancélala."
     },
     "card": {
       "title": "Runtime",
@@ -364,5 +374,50 @@
       "useManaged": "Usar backend gestionado"
     },
     "activeOverridden": "Seleccionado, sin usar"
+  },
+  "benchmark": {
+    "starting": "Iniciando…",
+    "progress": "Midiendo: prueba {{run}} de {{total}}",
+    "cancel": "Cancelar",
+    "stopModelFirst": "Detén el modelo en ejecución para medir la velocidad.",
+    "generation": "Generación",
+    "prompt": "Prompt",
+    "unit": "tok/s",
+    "threads": {
+      "measured": "medido",
+      "estimated": "estimado",
+      "measure": "Medir",
+      "measureAgain": "Medir de nuevo",
+      "estimatedHint": "El número de hilos es una regla general. Mídelo para encontrar el más rápido para este modelo; cierra antes las aplicaciones pesadas.",
+      "measuredHint": "El número de hilos se midió con este modelo en este equipo."
+    },
+    "backends": {
+      "title": "Comparación de backends",
+      "hint": "Elige un modelo para comparar una variante con el backend en uso. Tú decides si cambiar.",
+      "installAndBenchmark": "Instalar y medir",
+      "benchmark": "Medir",
+      "unmanaged": "llama-server personalizado",
+      "inUse": "En uso",
+      "tested": "Probado",
+      "use": "Usar {{variant}}",
+      "verdict": {
+        "activeFaster": "{{active}} es más rápido en este equipo. Sigue usándolo.",
+        "candidateFaster": "{{candidate}} es más rápido en este equipo.",
+        "similar": "Ambos son casi igual de rápidos, así que no hace falta cambiar."
+      }
+    },
+    "errors": {
+      "modelLoaded": "Detén el modelo en ejecución antes de medir.",
+      "busy": "Hay otra medición en curso.",
+      "cancelled": "Medición cancelada.",
+      "unavailable": "Este backend no incluye llama-bench, así que no se puede medir su velocidad.",
+      "failed": "La medición falló.",
+      "invalidThreads": "Número de hilos no válido.",
+      "plan": "No se pudo planificar el modelo.",
+      "backend": "No se encontró un backend que funcione. Revisa Ajustes.",
+      "io": "No se pudo leer o escribir un archivo.",
+      "unknown": "Algo salió mal.",
+      "timedOut": "La medición tardó demasiado. Este backend es muy lento o no funciona bien en este equipo."
+    }
   }
 }

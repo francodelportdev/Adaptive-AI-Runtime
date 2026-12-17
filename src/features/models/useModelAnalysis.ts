@@ -1,5 +1,5 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useRef, useState } from "react";
+import { pickModelFile } from "../../lib/pickModelFile";
 import { getErrorMessage, invokeCommand } from "../../lib/tauri";
 import { MODEL_ERROR_KINDS, type ModelAnalysis, type ModelError, type ModelErrorKind } from "./types";
 
@@ -32,11 +32,7 @@ export function useModelAnalysis(): ModelAnalysisState {
   const selectAndAnalyze = useCallback(async () => {
     let path: string | null;
     try {
-      path = await open({
-        multiple: false,
-        directory: false,
-        filters: [{ name: "GGUF", extensions: ["gguf"] }],
-      });
+      path = await pickModelFile();
     } catch (err: unknown) {
       setError(toAnalysisError(err));
       return;

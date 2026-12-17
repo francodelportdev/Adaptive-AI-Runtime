@@ -1,5 +1,5 @@
 import type { TOptions } from "i18next";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "../../../components/Alert";
 import { Button } from "../../../components/Button";
@@ -8,8 +8,10 @@ import { SectionLabel } from "../../../components/SectionLabel";
 import { StatTile } from "../../../components/StatTile";
 import { StatusPill } from "../../../components/StatusPill";
 import { contextSteps } from "../../../lib/context";
-import { formatBytes, formatTokensShort } from "../../../lib/format";
+import { formatBytes, formatSpeed, formatTokensShort } from "../../../lib/format";
 import { CustomPathNotice } from "../../backends/components/CustomPathNotice";
+import { useBenchmark } from "../../benchmark/BenchmarkProvider";
+import { ThreadTuning } from "../../benchmark/components/ThreadTuning";
 import type { ModelInfo } from "../../models/types";
 import { RunPlanButton } from "../../runtime/components/RunPlanButton";
 import { PLAN_STATUS_TONES } from "../statusTones";
@@ -96,6 +98,7 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
   const number = (n: number) => new Intl.NumberFormat(locale).format(n);
   const paramText = (param: ReasonParam) => {
     if (param.type === "bytes") return formatBytes(param.value, locale);
+    if (param.type === "speed") return formatSpeed(param.value, locale);
     return param.type === "count" ? number(param.value) : param.value;
   };
   const reasonText = (reason: Reason) => {
@@ -104,6 +107,16 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
     );
     return t(`recommendation.reasons.${reason.key}`, params);
   };
+
+  // Also covers a measurement that was started before this plan was opened
+  const { measurements } = useBenchmark();
+  const seenMeasurements = useRef(measurements);
+  useEffect(() => {
+    if (seenMeasurements.current === measurements) return;
+    seenMeasurements.current = measurements;
+    if (context === null) refresh();
+    else evaluate(context);
+  }, [measurements, context, refresh, evaluate]);
 
   const selectContext = (value: number) => {
     setContext(value);
@@ -139,9 +152,18 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
           <StatTile
             label={t("recommendation.tiles.threads")}
             value={plan.threads === null ? t("models.unknown") : number(plan.threads)}
+            suffix={
+              plan.threads === null
+                ? undefined
+                : ` (${t(plan.threadsMeasured ? "benchmark.threads.measured" : "benchmark.threads.estimated")})`
+            }
             text={plan.threads === null}
           />
         </dl>
+        <ThreadTuning
+          modelPath={modelPath}
+          measured={plan.threadsMeasured}
+        />
 
         <PlanMemory plan={plan} />
 

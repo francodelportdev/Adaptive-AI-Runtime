@@ -40,3 +40,8 @@ export function formatTokensShort(tokens: number, locale: string): string {
   if (tokens >= 1024) return `${format.format(tokens / 1024)}K`;
   return format.format(tokens);
 }
+
+// Tokens per second
+export function formatSpeed(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
+}

@@ -22,7 +22,8 @@ interface BackendsContextValue {
   progress: InstallProgress | null;
   error: BackendErrorInfo | null;
   loadCatalog: (refresh: boolean) => Promise<void>;
-  install: (variant: string) => Promise<void>;
+  // Without `activate` the backend in use stays the same; null when it failed
+  install: (variant: string, activate: boolean) => Promise<BackendRegistry | null>;
   cancelInstall: () => void;
   setActive: (id: string) => Promise<void>;
   uninstall: (id: string) => Promise<void>;
@@ -73,27 +74,37 @@ export function BackendsProvider({ children }: { children: ReactNode }) {
     async (request: () => Promise<BackendRegistry>) => {
       setError(null);
       try {
-        setRegistry(await request());
+        const updated = await request();
+        setRegistry(updated);
         refreshBackend();
+        return updated;
       } catch (err: unknown) {
         setError(toBackendError(err));
+        return null;
       }
     },
     [refreshBackend],
   );
 
   const install = useCallback(
-    async (variant: string) => {
+    async (variant: string, activate: boolean) => {
       setInstalling(variant);
       setProgress(null);
-      await change(() => invokeCommand("install_backend", { variant }));
+      const updated = await change(() => invokeCommand("install_backend", { variant, activate }));
       setInstalling(null);
+      return updated;
     },
     [change],
   );
   const cancelInstall = useCallback(() => void invokeCommand("cancel_backend_install"), []);
-  const setActive = useCallback((id: string) => change(() => invokeCommand("set_active_backend", { id })), [change]);
-  const uninstall = useCallback((id: string) => change(() => invokeCommand("uninstall_backend", { id })), [change]);
+  const setActive = useCallback(
+    async (id: string) => void (await change(() => invokeCommand("set_active_backend", { id }))),
+    [change],
+  );
+  const uninstall = useCallback(
+    async (id: string) => void (await change(() => invokeCommand("uninstall_backend", { id }))),
+    [change],
+  );
 
   const value = useMemo(
     () => ({

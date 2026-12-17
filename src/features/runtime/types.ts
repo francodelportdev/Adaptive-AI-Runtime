@@ -10,6 +10,7 @@ export const RUNTIME_ERROR_KINDS = [
   "portInUse",
   "exitedUnexpectedly",
   "healthTimeout",
+  "benchmarkRunning",
   "notRunning",
   "http",
   "settings",

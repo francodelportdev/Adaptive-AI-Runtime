@@ -20,12 +20,15 @@ export type ReasonKey =
   | "doesNotFit"
   | "kvCacheSize"
   | "swapNotCounted"
+  | "threadsMeasured"
   | "threadsFromPhysicalCores"
-  | "threadsUnknown";
+  | "threadsUnknown"
+  | "cpuPowerSaving";
 
 export type ReasonParam =
   | { type: "bytes"; value: number }
   | { type: "count"; value: number }
+  | { type: "speed"; value: number }
   | { type: "text"; value: string };
 
 export interface Reason {
@@ -56,6 +59,8 @@ export interface Plan {
   contextSize: number;
   maxContextSize: number | null;
   threads: number | null;
+  // False when the count is only a rule of thumb
+  threadsMeasured: boolean;
   requiresClosingApps: boolean;
   weightsFromFileSize: boolean;
   memory: { ram: RamUsage; vram: VramUsage | null };
