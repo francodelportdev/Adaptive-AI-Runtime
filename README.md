@@ -11,6 +11,15 @@ bun install
 bun run tauri dev
 ```
 
+## Command line
+
+The runtime core also works without the desktop app:
+
+```sh
+cargo run -p adaptive-runtime-cli -- hardware
+cargo run -p adaptive-runtime-cli -- plan model.gguf --context 8192
+```
+
 ## Build
 
 ```sh
