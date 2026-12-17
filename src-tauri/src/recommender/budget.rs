@@ -29,18 +29,28 @@ pub enum GpuBudget {
     Dedicated { available: u64, budget: u64 },
     // Only integrated or unknown GPUs: CPU-only for now
     NotUsable,
+    // The GPU would be used, but the active backend was built without GPU support
+    BackendCpuOnly { suggested: &'static str },
 }
 
 impl GpuBudget {
     pub fn vram_budget(&self) -> Option<u64> {
         match self {
             Self::Dedicated { budget, .. } => Some(*budget),
-            Self::NotUsable => None,
+            Self::NotUsable | Self::BackendCpuOnly { .. } => None,
         }
     }
 }
 
 impl MemoryBudget {
+    // `suggested` is the backend variant that would enable the GPU
+    pub fn for_cpu_only_backend(mut self, suggested: &'static str) -> Self {
+        if self.gpu.vram_budget().is_some() {
+            self.gpu = GpuBudget::BackendCpuOnly { suggested };
+        }
+        self
+    }
+
     pub fn from_hardware(hardware: &HardwareInfo) -> Result<Self, RecommendError> {
         let memory = hardware
             .memory

@@ -23,19 +23,21 @@
       "hint": "Elige el idioma de la interfaz."
     },
     "llamaServer": {
-      "label": "Ruta de llama-server",
-      "hint": "El servidor de llama.cpp con el que se ejecutan los modelos. Si no hay ruta, se busca en el PATH del sistema.",
+      "label": "Ruta personalizada de llama-server",
+      "hint": "Tiene prioridad sobre los backends gestionados. Úsala solo para tu propia compilación de llama.cpp.",
       "checking": "Buscando llama-server…",
       "found": "llama-server, compilación {{build}}",
       "foundUnknownBuild": "llama-server (compilación desconocida)",
       "sources": {
-        "settings": "Configurado en Ajustes",
+        "settings": "Ruta personalizada",
+        "managed": "Gestionado por la aplicación",
         "systemPath": "Encontrado en el PATH del sistema"
       },
       "browse": "Elegir archivo…",
-      "useSystemPath": "Usar el PATH del sistema",
       "recheck": "Comprobar de nuevo",
-      "rejected": "Ese archivo no se guardó."
+      "rejected": "Ese archivo no se guardó.",
+      "clearCustomPath": "Dejar de usar la ruta personalizada",
+      "activeSource": "Origen activo:"
     }
   },
   "languages": {
@@ -196,6 +198,7 @@
       "contextLimitedToKeepGpuLayers": "Contexto limitado a {{contextSize}} de {{maxContext}} tokens para mantener {{gpuLayers}} capas en la GPU; un contexto mayor devolvería capas a la CPU.",
       "layersTradedForContext": "{{tradedLayers}} capa(s) pasan de la GPU a la CPU para llegar a {{contextSize}} tokens de contexto (como máximo se ceden {{maxTraded}} para esto).",
       "noDedicatedGpu": "No se encontró una GPU con VRAM dedicada conocida. Las GPU integradas aún no se usan, así que el modelo se ejecuta en la CPU.",
+      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU.",
       "fullOffload": "Las {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM, incluida su caché KV.",
       "partialOffload": "{{gpuLayers}} de {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM; el resto se ejecuta en la CPU.",
       "gpuTooSmall": "Una sola capa necesita {{needed}} de VRAM, más que el presupuesto de {{vramBudget}}, así que no se usa la GPU.",
@@ -235,12 +238,12 @@
       "button": "Ejecutar con este plan",
       "starting": "Iniciando…",
       "checkingBackend": "Buscando llama-server…",
-      "noBackend": "No se encontró llama-server. Configura su ruta en Ajustes.",
+      "noBackend": "No se encontró llama-server. Instala un backend en Ajustes.",
       "doesNotFit": "Este plan no cabe en memoria. Elige un contexto menor."
     },
     "errors": {
-      "backendNotFound": "No se encontró llama-server en Ajustes ni en el PATH del sistema.",
-      "backendInvalid": "El archivo elegido no es un llama-server que funcione.",
+      "backendNotFound": "No se encontró llama-server. Instala un backend en Ajustes.",
+      "backendInvalid": "llama-server no funciona. Revisa el backend en Ajustes.",
       "planDoesNotFit": "El plan no cabe en memoria.",
       "plan": "No se pudo planificar el modelo.",
       "outOfMemory": "llama-server se quedó sin memoria al cargar el modelo. Prueba con menos contexto o menos capas en GPU.",
@@ -267,5 +270,75 @@
     "empty": "Todavía no hay mensajes.",
     "cancelled": "Generación cancelada.",
     "timings": "Prompt {{prompt}} tok/s · Generación {{generation}} tok/s · {{tokens}} tokens"
+  },
+  "backends": {
+    "title": "Backends",
+    "hint": "Compilaciones de llama.cpp que ejecutan tus modelos. La aplicación descarga las oficiales desde GitHub.",
+    "loading": "Buscando compilaciones de llama.cpp…",
+    "recommended": "Recomendado: {{variant}} (compilación {{build}})",
+    "installRecommended": "Instalar recomendado",
+    "install": "Instalar",
+    "installed": "Instalado",
+    "otherVariants": "Otras variantes compatibles",
+    "checksumAvailable": "SHA-256 disponible",
+    "checksumMissing": "Sin suma de verificación publicada",
+    "needsVendorRuntime": "puede necesitar controladores o bibliotecas del fabricante",
+    "installedTitle": "Backends instalados",
+    "noneInstalled": "No hay backends gestionados instalados.",
+    "buildVariant": "Compilación {{build}} · {{variant}}",
+    "active": "Activo",
+    "previous": "Anterior",
+    "installedOn": "Instalado el {{date}}",
+    "verified": "SHA-256 verificado",
+    "notVerified": "Sin verificar",
+    "setActive": "Activar",
+    "uninstall": "Desinstalar",
+    "cancel": "Cancelar",
+    "advanced": "Avanzado",
+    "reasons": {
+      "nvidiaCuda": "GPU NVIDIA con VRAM dedicada: CUDA es compatible con tu controlador y tu GPU.",
+      "nvidiaVulkanFallback": "GPU NVIDIA sin compilación CUDA o controlador compatible: se usa Vulkan como alternativa.",
+      "dedicatedGpuVulkan": "GPU dedicada: Vulkan funciona con el controlador gráfico estándar.",
+      "appleMetal": "Apple Silicon: Metal usa la GPU integrada.",
+      "integratedGpuCpu": "Solo se encontró una GPU integrada, así que los modelos se ejecutan en la CPU.",
+      "noGpuCpu": "No se encontró ninguna GPU, así que los modelos se ejecutan en la CPU.",
+      "gpuBuildUnavailable": "Esta versión no tiene compilación de GPU para tu sistema, así que se usa la de CPU."
+    },
+    "progress": {
+      "preparing": "Preparando {{variant}}…",
+      "downloading": "Descargando {{variant}}: {{received}} de {{total}}",
+      "extracting": "Extrayendo {{variant}}…",
+      "validating": "Comprobando que {{variant}} funciona…"
+    },
+    "updates": {
+      "check": "Buscar actualizaciones",
+      "checking": "Buscando…",
+      "available": "La compilación {{latest}} está disponible. Tienes la {{current}}.",
+      "upToDate": "La compilación {{current}} está actualizada.",
+      "noneActive": "Última compilación: {{latest}}. No hay ningún backend gestionado activo."
+    },
+    "errors": {
+      "network": "No se pudo descargar desde GitHub. Revisa tu conexión.",
+      "rateLimited": "Se alcanzó el límite de peticiones de GitHub. Inténtalo de nuevo en una hora como máximo.",
+      "noMatchingAsset": "No se encontró una compilación de llama.cpp para este sistema.",
+      "checksumMismatch": "La descarga no coincide con su suma de verificación publicada y se eliminó.",
+      "extractionFailed": "No se pudo extraer la descarga.",
+      "validationFailed": "La compilación se descargó, pero no funciona en este equipo, así que se eliminó.",
+      "cancelled": "Instalación cancelada.",
+      "busy": "Hay otra instalación o desinstalación en curso.",
+      "inUse": "Este backend está ejecutando un modelo. Detenlo primero.",
+      "notInstalled": "Este backend no está instalado.",
+      "io": "No se pudo leer o escribir un archivo.",
+      "unknown": "Algo salió mal."
+    },
+    "customPath": {
+      "title": "Se usa un llama-server personalizado",
+      "overrides": "Tiene prioridad sobre los backends gestionados.",
+      "clearForVariant": "El plan sugiere la variante {{variant}}. Quita la ruta personalizada para usarla.",
+      "managedReady": "Backend gestionado listo: compilación {{build}} ({{variant}}).",
+      "noManaged": "Todavía no hay un backend gestionado activo. Instala uno desde Ajustes para poder cambiar.",
+      "useManaged": "Usar backend gestionado"
+    },
+    "activeOverridden": "Seleccionado, sin usar"
   }
 }

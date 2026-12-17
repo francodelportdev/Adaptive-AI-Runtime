@@ -1,4 +1,4 @@
-use nvml_wrapper::Nvml;
+use nvml_wrapper::{Nvml, cuda_driver_version_major};
 use serde::Serialize;
 
 use super::HardwareError;
@@ -12,6 +12,15 @@ pub struct GpuInfo {
     pub vram_total_bytes: Option<u64>,
     pub vram_available_bytes: Option<u64>,
     pub source: GpuSource,
+    // Only known when the NVIDIA driver answers through NVML
+    pub cuda: Option<CudaSupport>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CudaSupport {
+    pub driver_major: Option<u32>,
+    pub compute_capability: Option<(u32, u32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,6 +76,11 @@ fn detect_nvidia() -> Result<Vec<GpuInfo>, HardwareError> {
         return Ok(Vec::new());
     };
 
+    let driver_major = nvml
+        .sys_cuda_driver_version()
+        .ok()
+        .and_then(|v| u32::try_from(cuda_driver_version_major(v)).ok());
+
     (0..nvml.device_count()?)
         .map(|index| {
             let device = nvml.device_by_index(index)?;
@@ -78,6 +92,12 @@ fn detect_nvidia() -> Result<Vec<GpuInfo>, HardwareError> {
                 vram_total_bytes: Some(memory.total),
                 vram_available_bytes: Some(memory.free),
                 source: GpuSource::Nvml,
+                cuda: Some(CudaSupport {
+                    driver_major,
+                    compute_capability: device.cuda_compute_capability().ok().and_then(|c| {
+                        Some((u32::try_from(c.major).ok()?, u32::try_from(c.minor).ok()?))
+                    }),
+                }),
             })
         })
         .collect()
@@ -145,6 +165,7 @@ mod platform {
                 vram_total_bytes: vram_total,
                 vram_available_bytes: vram_available,
                 source: GpuSource::Sysfs,
+                cuda: None,
             });
         }
         Ok(gpus)

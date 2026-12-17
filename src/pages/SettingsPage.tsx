@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "../components/PageHeader";
-import { LlamaServerSettings } from "../features/settings/LlamaServerSettings";
+import { BackendsSettings } from "../features/backends/components/BackendsSettings";
 import { LanguageSelector } from "../features/settings/LanguageSelector";
 
 export function SettingsPage() {
@@ -14,7 +14,7 @@ export function SettingsPage() {
           <LanguageSelector />
         </section>
         <section className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-5">
-          <LlamaServerSettings />
+          <BackendsSettings />
         </section>
       </div>
     </>

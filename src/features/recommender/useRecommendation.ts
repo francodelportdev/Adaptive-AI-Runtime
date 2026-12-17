@@ -12,6 +12,8 @@ interface RecommendationState {
   loading: boolean;
   error: RecommendationError | null;
   evaluate: (contextSize: number) => void;
+  // Recommends again, e.g. after the active backend changed
+  refresh: () => void;
 }
 
 function toError(error: unknown): RecommendationError {
@@ -47,7 +49,8 @@ export function useRecommendation(modelPath: string): RecommendationState {
       });
   }, []);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
+    clearTimeout(debounce.current);
     run(
       () => invokeCommand("recommend_plan", { modelPath }),
       (result) => {
@@ -55,11 +58,15 @@ export function useRecommendation(modelPath: string): RecommendationState {
         setPlan(result);
       },
     );
+  }, [modelPath, run]);
+
+  useEffect(() => {
+    refresh();
     return () => {
       requestId.current += 1;
       clearTimeout(debounce.current);
     };
-  }, [modelPath, run]);
+  }, [refresh]);
 
   const evaluate = useCallback(
     (contextSize: number) => {
@@ -71,5 +78,5 @@ export function useRecommendation(modelPath: string): RecommendationState {
     [modelPath, run],
   );
 
-  return { recommended, plan, loading, error, evaluate };
+  return { recommended, plan, loading, error, evaluate, refresh };
 }

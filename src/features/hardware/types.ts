@@ -34,6 +34,12 @@ export interface GpuInfo {
   vramTotalBytes: number | null;
   vramAvailableBytes: number | null;
   source: GpuSource;
+  cuda: CudaSupport | null;
+}
+
+export interface CudaSupport {
+  driverMajor: number | null;
+  computeCapability: [number, number] | null;
 }
 
 export type DiskType = "ssd" | "hdd" | "unknown";
