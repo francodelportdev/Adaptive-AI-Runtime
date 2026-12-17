@@ -96,6 +96,19 @@ pub fn choose<'a>(
     }
 }
 
+// Display name of the variant that would enable a dedicated GPU, known without the release list
+pub fn suggested_gpu_variant(gpus: &[GpuInfo]) -> &'static str {
+    let cuda = Backend::Cuda {
+        major: CUDA_DEFAULT_MAJOR,
+        minor: 0,
+    };
+    if is_compatible(&cuda, gpus) {
+        "CUDA"
+    } else {
+        "Vulkan"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::release::fixtures::binaries_release;
@@ -206,6 +219,20 @@ mod tests {
             ("cpu".into(), ChoiceReason::GpuBuildUnavailable)
         );
         assert!(choose(&[], &[]).is_none());
+    }
+
+    #[test]
+    fn suggests_the_gpu_variant_for_the_hardware() {
+        let amd = gpu(GpuVendor::Amd, GpuMemoryType::Dedicated);
+        assert_eq!(suggested_gpu_variant(&[amd]), "Vulkan");
+        assert_eq!(
+            suggested_gpu_variant(&[nvidia(Some(13), Some((8, 9)))]),
+            "CUDA"
+        );
+        assert_eq!(
+            suggested_gpu_variant(&[nvidia(Some(11), Some((7, 5)))]),
+            "Vulkan"
+        );
     }
 
     #[test]

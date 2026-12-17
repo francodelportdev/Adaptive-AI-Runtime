@@ -91,6 +91,7 @@ pub enum ReasonKey {
     ContextLimitedToKeepGpuLayers,
     LayersTradedForContext,
     NoDedicatedGpu,
+    BackendWithoutGpu,
     FullOffload,
     PartialOffload,
     GpuTooSmall,
@@ -110,6 +111,7 @@ pub enum ReasonKey {
 pub enum ReasonParam {
     Bytes(u64),
     Count(u64),
+    Text(&'static str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -127,7 +129,7 @@ impl Reason {
     }
 }
 
-use ReasonParam::{Bytes, Count};
+use ReasonParam::{Bytes, Count, Text};
 
 pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: u64) -> Plan {
     let layers = profile.layer_count();
@@ -261,12 +263,15 @@ fn offload_reason(
     gpu_layers: u64,
     kv_per_layer: u64,
 ) -> Reason {
-    let GpuBudget::Dedicated {
-        budget: vram_budget,
-        ..
-    } = budget.gpu
-    else {
-        return Reason::new(ReasonKey::NoDedicatedGpu, &[]);
+    let vram_budget = match budget.gpu {
+        GpuBudget::Dedicated { budget, .. } => budget,
+        GpuBudget::NotUsable => return Reason::new(ReasonKey::NoDedicatedGpu, &[]),
+        GpuBudget::BackendCpuOnly { suggested } => {
+            return Reason::new(
+                ReasonKey::BackendWithoutGpu,
+                &[("variant", Text(suggested))],
+            );
+        }
     };
     let layers = profile.layer_count();
     let vram = ("vramBudget", Bytes(vram_budget));
@@ -587,6 +592,38 @@ mod tests {
         assert_eq!(vram.weights_bytes, 36 * 64 * MIB);
         assert_eq!(vram.kv_bytes, 36 * 4096 * 16384);
         assert_eq!(plan.memory.ram.weights_bytes, 200 * MIB);
+    }
+
+    #[test]
+    fn cpu_only_backend_keeps_every_layer_on_the_cpu() {
+        let budget = desktop().for_cpu_only_backend("CUDA");
+        for plan in [
+            recommend(&small_model(), &budget),
+            plan_for_context(&small_model(), &budget, 4096),
+        ] {
+            assert_eq!(plan.device_mode, DeviceMode::Cpu);
+            assert_eq!(plan.gpu_layers, 0);
+            assert!(plan.memory.vram.is_none());
+            // The weights must be counted in RAM instead
+            assert_eq!(plan.memory.ram.weights_bytes, (36 * 64 + 200) * MIB);
+            let reason = plan
+                .reasons
+                .iter()
+                .find(|r| r.key == ReasonKey::BackendWithoutGpu)
+                .expect("reason");
+            assert_eq!(reason.params.get("variant"), Some(&Text("CUDA")));
+            assert!(!has_reason(&plan, ReasonKey::NoDedicatedGpu));
+        }
+    }
+
+    #[test]
+    fn cpu_only_backend_changes_nothing_without_a_usable_gpu() {
+        let budget = laptop().for_cpu_only_backend("Vulkan");
+        assert_eq!(budget, laptop());
+        assert!(has_reason(
+            &recommend(&small_model(), &budget),
+            ReasonKey::NoDedicatedGpu
+        ));
     }
 
     #[test]

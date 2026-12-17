@@ -197,6 +197,7 @@
       "contextLimitedToKeepGpuLayers": "Contexto limitado a {{contextSize}} de {{maxContext}} tokens para mantener {{gpuLayers}} capas en la GPU; un contexto mayor devolvería capas a la CPU.",
       "layersTradedForContext": "{{tradedLayers}} capa(s) pasan de la GPU a la CPU para llegar a {{contextSize}} tokens de contexto (como máximo se ceden {{maxTraded}} para esto).",
       "noDedicatedGpu": "No se encontró una GPU con VRAM dedicada conocida. Las GPU integradas aún no se usan, así que el modelo se ejecuta en la CPU.",
+      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU.",
       "fullOffload": "Las {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM, incluida su caché KV.",
       "partialOffload": "{{gpuLayers}} de {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM; el resto se ejecuta en la CPU.",
       "gpuTooSmall": "Una sola capa necesita {{needed}} de VRAM, más que el presupuesto de {{vramBudget}}, así que no se usa la GPU.",

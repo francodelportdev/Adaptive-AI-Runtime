@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tokio::process::Command;
@@ -60,6 +62,36 @@ fn select(
         .map(|path| (path.to_path_buf(), BackendSource::Settings))
         .or_else(|| managed.map(|path| (path.to_path_buf(), BackendSource::Managed)))
         .or_else(|| system().map(|path| (path, BackendSource::SystemPath)))
+}
+
+// The server used when no managed backend applies
+pub fn unmanaged_path(configured: Option<PathBuf>) -> Option<PathBuf> {
+    configured.or_else(find_in_path)
+}
+
+// Remembers which servers found a device, since every slider step needs a new plan
+#[derive(Default)]
+pub struct DeviceCache(Mutex<HashMap<(PathBuf, Option<SystemTime>), bool>>);
+
+impl DeviceCache {
+    // Builds that cannot list devices are assumed to have one
+    pub async fn has_devices(&self, path: &Path) -> bool {
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let key = (path.to_path_buf(), modified);
+        if let Some(known) = self
+            .0
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&key).copied())
+        {
+            return known;
+        }
+        let found = list_devices(path).await.is_none_or(|d| !d.is_empty());
+        if let Ok(mut cache) = self.0.lock() {
+            cache.insert(key, found);
+        }
+        found
+    }
 }
 
 fn find_in_path() -> Option<PathBuf> {
@@ -173,6 +205,26 @@ mod tests {
             Some(vec!["CUDA0: RTX 3060 (12288 MiB)".into()])
         );
         assert_eq!(parse_devices("error: invalid argument"), None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn detects_servers_without_devices() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = env::temp_dir().join(format!("devices-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create");
+        let cache = DeviceCache::default();
+        for (name, script, expected) in [
+            ("cpu", "echo 'Available devices:'; echo '  (none)'", false),
+            ("gpu", "echo 'Available devices:'; echo '  CUDA0: X'", true),
+            ("old", "exit 1", true),
+        ] {
+            let path = dir.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("write");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+            assert_eq!(cache.has_devices(&path).await, expected, "{name}");
+        }
+        std::fs::remove_dir_all(&dir).expect("clean");
     }
 
     #[test]

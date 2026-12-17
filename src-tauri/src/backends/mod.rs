@@ -16,10 +16,12 @@ use tokio::sync::watch;
 use crate::hardware::HardwareInfo;
 use crate::runtime::RuntimeManager;
 
+pub use choice::suggested_gpu_variant;
 pub use error::BackendError;
 pub use registry::Registry;
 
 use choice::ChoiceReason;
+use registry::InstalledBackend;
 use release::Release;
 use variant::{Platform, Variant};
 
@@ -104,6 +106,12 @@ impl BackendsState {
     pub fn active_server(&self) -> Option<PathBuf> {
         let registry = self.registry.lock().ok()?;
         registry.active().map(|b| b.server_path.clone())
+    }
+
+    // None when no managed backend is active
+    pub fn active_supports_gpu(&self) -> Option<bool> {
+        let registry = self.registry.lock().ok()?;
+        registry.active().map(InstalledBackend::supports_gpu)
     }
 
     fn registry(&self) -> Result<Registry, BackendError> {

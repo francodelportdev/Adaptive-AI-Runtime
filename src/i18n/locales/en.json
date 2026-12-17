@@ -197,6 +197,7 @@
       "contextLimitedToKeepGpuLayers": "Context limited to {{contextSize}} of {{maxContext}} tokens to keep {{gpuLayers}} layers on the GPU; a larger context would push layers back to the CPU.",
       "layersTradedForContext": "{{tradedLayers}} layer(s) moved from the GPU to the CPU to reach {{contextSize}} tokens of context (at most {{maxTraded}} are traded for this).",
       "noDedicatedGpu": "No GPU with known dedicated VRAM was found. Integrated GPUs are not used yet, so the model runs on the CPU.",
+      "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU.",
       "fullOffload": "All {{totalLayers}} layers fit in the {{vramBudget}} VRAM budget, including their KV cache.",
       "partialOffload": "{{gpuLayers}} of {{totalLayers}} layers fit in the {{vramBudget}} VRAM budget; the rest run on the CPU.",
       "gpuTooSmall": "Even one layer needs {{needed}} of VRAM, more than the {{vramBudget}} budget, so the GPU is not used.",

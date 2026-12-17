@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Card } from "../../../components/Card";
 import { InfoList } from "../../../components/InfoList";
 import { formatBytes } from "../../../lib/format";
-import type { PlanStatus, Reason } from "../types";
+import type { PlanStatus, Reason, ReasonParam } from "../types";
 import { RunPlanButton } from "../../runtime/components/RunPlanButton";
 import { useRecommendation } from "../useRecommendation";
 import { ContextSlider } from "./ContextSlider";
@@ -29,12 +29,13 @@ export function RecommendationCard({ modelPath, onRunStarted }: RecommendationCa
   const [context, setContext] = useState<number | null>(null);
 
   const number = (n: number) => new Intl.NumberFormat(locale).format(n);
+  const paramText = (param: ReasonParam) => {
+    if (param.type === "bytes") return formatBytes(param.value, locale);
+    return param.type === "count" ? number(param.value) : param.value;
+  };
   const reasonText = (reason: Reason) => {
     const params: TOptions = Object.fromEntries(
-      Object.entries(reason.params).map(([name, param]) => [
-        name,
-        param.type === "bytes" ? formatBytes(param.value, locale) : number(param.value),
-      ]),
+      Object.entries(reason.params).map(([name, param]) => [name, paramText(param)]),
     );
     return t(`recommendation.reasons.${reason.key}`, params);
   };

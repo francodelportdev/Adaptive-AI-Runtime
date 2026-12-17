@@ -22,6 +22,13 @@ pub struct InstalledBackend {
     pub devices: Option<Vec<String>>,
 }
 
+impl InstalledBackend {
+    // Builds that cannot list devices are trusted to match their variant
+    pub fn supports_gpu(&self) -> bool {
+        self.variant != "cpu" && self.devices.as_ref().is_none_or(|d| !d.is_empty())
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Registry {
@@ -127,6 +134,22 @@ mod tests {
         assert_eq!(registry.previous, None);
         registry.remove("a");
         assert_eq!(registry, Registry::default());
+    }
+
+    #[test]
+    fn gpu_support_follows_variant_and_devices() {
+        let supports = |variant: &str, devices: Option<Vec<String>>| {
+            InstalledBackend {
+                variant: variant.into(),
+                devices,
+                ..registry(&["a"]).installed.remove(0)
+            }
+            .supports_gpu()
+        };
+        assert!(!supports("cpu", None));
+        assert!(!supports("openvino-2026.5", Some(vec![])));
+        assert!(supports("cuda-12.8", None));
+        assert!(supports("vulkan", Some(vec!["Vulkan0: GPU".into()])));
     }
 
     #[test]

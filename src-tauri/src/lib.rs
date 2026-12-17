@@ -12,6 +12,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(recommender::ProfileCache::default())
+        .manage(runtime::DeviceCache::default())
         .setup(|app| {
             app.manage(runtime::SettingsState::load(app.handle())?);
             app.manage(backends::BackendsState::load(app.handle())?);
