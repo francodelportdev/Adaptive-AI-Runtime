@@ -12,10 +12,11 @@ use serde::Serialize;
 use serde::ser::SerializeStruct;
 
 use crate::backends;
+use crate::benchmark::{BackendKey, MachineKey, ModelKey, TuningKey, TuningStore};
 use crate::hardware::HardwareInfo;
 use crate::model::{self, ModelError};
 
-pub use budget::MemoryBudget;
+pub use budget::{MeasuredThreads, MemoryBudget};
 pub use plan::{Plan, PlanStatus, plan_for_context, recommend};
 pub use profile::ModelProfile;
 
@@ -93,21 +94,48 @@ impl ProfileCache {
     }
 }
 
+// What the planner needs to know about the backend that would run the model
+#[derive(Debug, Clone)]
+pub struct PlanBackend {
+    pub supports_gpu: bool,
+    // None when no backend was found
+    pub key: Option<BackendKey>,
+}
+
 pub fn build_plan(
     cache: &ProfileCache,
+    tuning: &TuningStore,
     path: &Path,
     context: Option<u64>,
-    backend_supports_gpu: bool,
+    backend: PlanBackend,
 ) -> Result<Plan, RecommendError> {
     let profile = cache.get_or_load(path)?;
     // Hardware is re-read every time because free RAM and VRAM change
     let hardware = HardwareInfo::collect();
     let mut budget = MemoryBudget::from_hardware(&hardware)?;
-    if !backend_supports_gpu {
+    budget.measured_threads = tuning_key(&hardware, backend.key, path)
+        .and_then(|key| tuning.best(&key))
+        .map(|best| MeasuredThreads {
+            threads: best.threads,
+            tokens_per_second: best.generation_tokens_per_second,
+        });
+    if !backend.supports_gpu {
         budget = budget.for_cpu_only_backend(backends::suggested_gpu_variant(&hardware.gpus));
     }
     Ok(match context {
         Some(context) => plan_for_context(&profile, &budget, context),
         None => recommend(&profile, &budget),
+    })
+}
+
+pub fn tuning_key(
+    hardware: &HardwareInfo,
+    backend: Option<BackendKey>,
+    model: &Path,
+) -> Option<TuningKey> {
+    Some(TuningKey {
+        machine: MachineKey::from_hardware(hardware)?,
+        backend: backend?,
+        model: ModelKey::from_file(model)?,
     })
 }

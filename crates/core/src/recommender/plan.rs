@@ -33,7 +33,7 @@ pub enum DeviceMode {
     Cpu,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     pub status: PlanStatus,
@@ -43,6 +43,8 @@ pub struct Plan {
     pub context_size: u64,
     pub max_context_size: Option<u64>,
     pub threads: Option<usize>,
+    // False when the count is only a rule of thumb
+    pub threads_measured: bool,
     pub requires_closing_apps: bool,
     pub weights_from_file_size: bool,
     pub memory: MemoryBreakdown,
@@ -102,19 +104,22 @@ pub enum ReasonKey {
     DoesNotFit,
     KvCacheSize,
     SwapNotCounted,
+    ThreadsMeasured,
     ThreadsFromPhysicalCores,
     ThreadsUnknown,
+    CpuPowerSaving,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum ReasonParam {
     Bytes(u64),
     Count(u64),
+    Speed(f64),
     Text(&'static str),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reason {
     pub key: ReasonKey,
     pub params: BTreeMap<&'static str, ReasonParam>,
@@ -129,7 +134,7 @@ impl Reason {
     }
 }
 
-use ReasonParam::{Bytes, Count, Text};
+use ReasonParam::{Bytes, Count, Speed, Text};
 
 pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: u64) -> Plan {
     let layers = profile.layer_count();
@@ -212,13 +217,17 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
             &[("swap", Bytes(budget.swap_bytes))],
         ));
     }
-    reasons.push(match budget.threads {
-        Some(threads) => Reason::new(
-            ReasonKey::ThreadsFromPhysicalCores,
-            &[("threads", Count(threads as u64))],
-        ),
-        None => Reason::new(ReasonKey::ThreadsUnknown, &[]),
-    });
+    let threads = budget
+        .measured_threads
+        .map(|m| m.threads)
+        .or(budget.threads);
+    reasons.push(threads_reason(budget));
+    if let Some(setting) = budget.power_saving {
+        reasons.push(Reason::new(
+            ReasonKey::CpuPowerSaving,
+            &[("setting", Text(setting))],
+        ));
+    }
 
     Plan {
         status,
@@ -227,11 +236,31 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
         total_layers: layers,
         context_size: context,
         max_context_size: profile.max_context,
-        threads: budget.threads,
+        threads,
+        threads_measured: budget.measured_threads.is_some(),
         requires_closing_apps,
         weights_from_file_size: profile.weights_from_file_size,
         memory: MemoryBreakdown { ram, vram },
         reasons,
+    }
+}
+
+fn threads_reason(budget: &MemoryBudget) -> Reason {
+    if let Some(measured) = budget.measured_threads {
+        return Reason::new(
+            ReasonKey::ThreadsMeasured,
+            &[
+                ("threads", Count(measured.threads as u64)),
+                ("speed", Speed(measured.tokens_per_second)),
+            ],
+        );
+    }
+    match budget.threads {
+        Some(threads) => Reason::new(
+            ReasonKey::ThreadsFromPhysicalCores,
+            &[("threads", Count(threads as u64))],
+        ),
+        None => Reason::new(ReasonKey::ThreadsUnknown, &[]),
     }
 }
 
@@ -462,7 +491,7 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
 
 #[cfg(test)]
 mod tests {
-    use super::super::budget::{GIB, MemoryBudget};
+    use super::super::budget::{GIB, MeasuredThreads, MemoryBudget};
     use super::*;
     use crate::hardware::{
         CpuInfo, GpuInfo, GpuMemoryType, GpuSource, GpuVendor, HardwareInfo, MemoryInfo, SwapInfo,
@@ -511,6 +540,7 @@ mod tests {
             memory: Some(memory(8 * GIB, 5 * GIB)),
             gpus: vec![gpu(GpuVendor::Intel, GpuMemoryType::Shared, None)],
             disks: vec![],
+            power: None,
             errors: vec![],
         })
         .expect("budget")
@@ -527,6 +557,7 @@ mod tests {
                 Some(5800 * MIB),
             )],
             disks: vec![],
+            power: None,
             errors: vec![],
         })
         .expect("budget")
@@ -592,6 +623,42 @@ mod tests {
         assert_eq!(vram.weights_bytes, 36 * 64 * MIB);
         assert_eq!(vram.kv_bytes, 36 * 4096 * 16384);
         assert_eq!(plan.memory.ram.weights_bytes, 200 * MIB);
+    }
+
+    #[test]
+    fn measured_threads_replace_the_estimate() {
+        let mut budget = laptop();
+        let estimated = recommend(&small_model(), &budget);
+        assert_eq!(estimated.threads, Some(2));
+        assert!(!estimated.threads_measured);
+        assert!(has_reason(&estimated, ReasonKey::ThreadsFromPhysicalCores));
+
+        budget.measured_threads = Some(MeasuredThreads {
+            threads: 4,
+            tokens_per_second: 6.2,
+        });
+        let measured = recommend(&small_model(), &budget);
+        assert_eq!(measured.threads, Some(4));
+        assert!(measured.threads_measured);
+        assert!(has_reason(&measured, ReasonKey::ThreadsMeasured));
+        assert!(!has_reason(&measured, ReasonKey::ThreadsFromPhysicalCores));
+    }
+
+    #[test]
+    fn explains_cpu_power_saving() {
+        let mut budget = laptop();
+        assert!(!has_reason(
+            &recommend(&small_model(), &budget),
+            ReasonKey::CpuPowerSaving
+        ));
+        budget.power_saving = Some("balance_power");
+        let plan = recommend(&small_model(), &budget);
+        let reason = plan
+            .reasons
+            .iter()
+            .find(|r| r.key == ReasonKey::CpuPowerSaving)
+            .expect("reason");
+        assert_eq!(reason.params.get("setting"), Some(&Text("balance_power")));
     }
 
     #[test]
@@ -725,6 +792,7 @@ mod tests {
             memory: Some(memory(7 * GIB, 3 * GIB)),
             gpus: vec![],
             disks: vec![],
+            power: None,
             errors: vec![],
         })
         .expect("budget");

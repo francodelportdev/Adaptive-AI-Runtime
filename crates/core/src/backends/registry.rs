@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::error::BackendError;
+use crate::benchmark::BackendKey;
 
 const REGISTRY_FILE: &str = "backends.json";
 
@@ -23,6 +24,13 @@ pub struct InstalledBackend {
 }
 
 impl InstalledBackend {
+    pub fn key(&self) -> BackendKey {
+        BackendKey::Managed {
+            build: self.build,
+            variant: self.variant.clone(),
+        }
+    }
+
     // Builds that cannot list devices are trusted to match their variant
     pub fn supports_gpu(&self) -> bool {
         self.variant != "cpu" && self.devices.as_ref().is_none_or(|d| !d.is_empty())

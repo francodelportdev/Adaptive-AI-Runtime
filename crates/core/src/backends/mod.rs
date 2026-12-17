@@ -103,15 +103,12 @@ impl BackendsState {
         })
     }
 
-    pub fn active_server(&self) -> Option<PathBuf> {
-        let registry = self.registry.lock().ok()?;
-        registry.active().map(|b| b.server_path.clone())
+    pub fn active(&self) -> Option<InstalledBackend> {
+        self.registry.lock().ok()?.active().cloned()
     }
 
-    // None when no managed backend is active
-    pub fn active_supports_gpu(&self) -> Option<bool> {
-        let registry = self.registry.lock().ok()?;
-        registry.active().map(InstalledBackend::supports_gpu)
+    pub fn active_server(&self) -> Option<PathBuf> {
+        self.active().map(|b| b.server_path)
     }
 
     pub fn registry(&self) -> Result<Registry, BackendError> {
@@ -181,7 +178,8 @@ impl BackendsState {
         })
     }
 
-    pub async fn install(&self, variant: String) -> Result<Registry, BackendError> {
+    // Without `activate` the backend in use stays the same
+    pub async fn install(&self, variant: String, activate: bool) -> Result<Registry, BackendError> {
         let (_slot, mut cancel) = self.claim_install()?;
         let release = tokio::select! {
             release = self.latest_release(false) => release?,
@@ -199,7 +197,11 @@ impl BackendsState {
             .get(&id)
             .is_some_and(|b| b.server_path.is_file());
         if already_installed {
-            return self.set_active(&id);
+            return if activate {
+                self.set_active(&id)
+            } else {
+                self.registry()
+            };
         }
 
         let installed = install::install(
@@ -213,7 +215,10 @@ impl BackendsState {
         .await?;
         self.update_registry(|registry| {
             registry.add(installed);
-            registry.set_active(&id)
+            if activate {
+                registry.set_active(&id)?;
+            }
+            Ok(())
         })
     }
 

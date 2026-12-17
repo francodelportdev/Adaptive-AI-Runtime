@@ -1,4 +1,5 @@
 pub mod backends;
+pub mod benchmark;
 mod engine;
 mod events;
 pub mod hardware;

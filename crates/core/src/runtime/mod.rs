@@ -12,8 +12,10 @@ pub use args::LaunchConfig;
 pub use chat::{ChatEvent, ChatMessage, stream_chat};
 pub use error::RuntimeError;
 pub use locator::{
-    BINARY_NAME, BackendInfo, DeviceCache, list_devices, locate, probe_version, unmanaged_path,
+    BINARY_NAME, BackendInfo, BackendSource, DeviceCache, list_devices, locate, probe_version,
+    unmanaged_path,
 };
 pub use logs::LogLine;
 pub use manager::{RuntimeManager, RuntimeStatus};
 pub use settings::{RuntimeSettings, SettingsState};
+pub(crate) use spawn::Spawner;

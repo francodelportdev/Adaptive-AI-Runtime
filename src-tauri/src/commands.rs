@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::backends::{BackendError, Catalog, Registry};
+use adaptive_runtime_core::benchmark::{BackendComparison, BenchmarkError, ThreadBenchmark};
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::model::{self, ModelAnalysis, ModelError};
 use adaptive_runtime_core::recommender::{Plan, RecommendError};
@@ -71,8 +72,9 @@ pub fn get_installed_backends(engine: State<'_, Engine>) -> Result<Registry, Bac
 pub async fn install_backend(
     engine: State<'_, Engine>,
     variant: String,
+    activate: bool,
 ) -> Result<Registry, BackendError> {
-    engine.install_backend(variant).await
+    engine.install_backend(variant, activate).await
 }
 
 #[tauri::command]
@@ -91,6 +93,28 @@ pub async fn uninstall_backend(
     id: String,
 ) -> Result<Registry, BackendError> {
     engine.uninstall_backend(&id).await
+}
+
+#[tauri::command]
+pub async fn benchmark_threads(
+    engine: State<'_, Engine>,
+    model_path: String,
+) -> Result<ThreadBenchmark, BenchmarkError> {
+    engine.benchmark_threads(Path::new(&model_path), None).await
+}
+
+#[tauri::command]
+pub async fn compare_backend(
+    engine: State<'_, Engine>,
+    id: String,
+    model_path: String,
+) -> Result<BackendComparison, BenchmarkError> {
+    engine.compare_backend(&id, Path::new(&model_path)).await
+}
+
+#[tauri::command]
+pub fn cancel_benchmark(engine: State<'_, Engine>) {
+    engine.cancel_benchmark();
 }
 
 #[tauri::command]

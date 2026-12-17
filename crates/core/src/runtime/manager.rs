@@ -98,6 +98,11 @@ impl RuntimeManager {
         })
     }
 
+    // Other tools of the backend need the same guarantee of never outliving the app
+    pub(crate) fn spawner(&self) -> &Spawner {
+        &self.spawner
+    }
+
     pub async fn status(&self) -> RuntimeStatus {
         self.inner.lock().await.status.clone()
     }

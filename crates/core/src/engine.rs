@@ -1,13 +1,24 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::backends::{BackendError, BackendsState, Catalog, Registry};
-use crate::events::EventHandler;
+use tokio::sync::watch;
+
+use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
+use crate::benchmark::{
+    self, BackendBenchmark, BackendComparison, BackendKey, BenchmarkError, BenchmarkProgress,
+    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, SlotGuard, ThreadBenchmark, TuningStore,
+    fastest, normalize_threads, thread_candidates,
+};
+use crate::events::{Event, EventHandler};
+use crate::hardware::HardwareInfo;
 use crate::paths::AppPaths;
-use crate::recommender::{Plan, PlanStatus, ProfileCache, RecommendError, build_plan};
+use crate::recommender::{
+    Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, tuning_key,
+};
 use crate::runtime::{
-    BackendInfo, ChatEvent, ChatMessage, DeviceCache, LaunchConfig, LogLine, RuntimeError,
-    RuntimeManager, RuntimeStatus, SettingsState, locate, stream_chat, unmanaged_path,
+    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, LaunchConfig, LogLine,
+    RuntimeError, RuntimeManager, RuntimeStatus, SettingsState, locate, stream_chat,
+    unmanaged_path,
 };
 
 // Everything a frontend needs. Async methods must run inside a tokio runtime
@@ -17,6 +28,9 @@ pub struct Engine {
     runtime: RuntimeManager,
     profiles: ProfileCache,
     devices: DeviceCache,
+    tuning: TuningStore,
+    benchmark: BenchmarkSlot,
+    events: EventHandler,
 }
 
 impl Engine {
@@ -29,9 +43,12 @@ impl Engine {
         Ok(Self {
             settings: SettingsState::load(paths),
             backends: BackendsState::load(paths, events.clone())?,
-            runtime: RuntimeManager::new(events, tokio)?,
+            runtime: RuntimeManager::new(events.clone(), tokio)?,
             profiles: ProfileCache::default(),
             devices: DeviceCache::default(),
+            tuning: TuningStore::new(&paths.data),
+            benchmark: BenchmarkSlot::default(),
+            events,
         })
     }
 
@@ -52,30 +69,191 @@ impl Engine {
     }
 
     async fn plan(&self, model: &Path, context: Option<u64>) -> Result<Plan, RecommendError> {
-        let supports_gpu = self.backend_supports_gpu().await;
+        let backend = self.plan_backend().await;
+        self.plan_for(backend, model, context).await
+    }
+
+    async fn plan_for(
+        &self,
+        backend: PlanBackend,
+        model: &Path,
+        context: Option<u64>,
+    ) -> Result<Plan, RecommendError> {
         let cache = self.profiles.clone();
+        let tuning = self.tuning.clone();
         let model = model.to_path_buf();
-        tokio::task::spawn_blocking(move || build_plan(&cache, &model, context, supports_gpu))
+        tokio::task::spawn_blocking(move || build_plan(&cache, &tuning, &model, context, backend))
             .await
             .map_err(|e| RecommendError::Task(e.to_string()))?
     }
 
-    // Whether the backend that would run a model can use a GPU; true when it cannot be determined
-    async fn backend_supports_gpu(&self) -> bool {
+    // Follows the same order as `locate`, without running the server on every plan
+    async fn plan_backend(&self) -> PlanBackend {
         let configured = self
             .settings
             .current()
             .ok()
             .and_then(|s| s.llama_server_path);
         if configured.is_none()
-            && let Some(supported) = self.backends.active_supports_gpu()
+            && let Some(active) = self.backends.active()
         {
-            return supported;
+            return managed_backend(&active);
         }
         match unmanaged_path(configured) {
-            Some(path) => self.devices.has_devices(&path).await,
-            None => true,
+            Some(path) => PlanBackend {
+                supports_gpu: self.devices.has_devices(&path).await,
+                key: BackendKey::unmanaged(&path),
+            },
+            None => PlanBackend {
+                supports_gpu: true,
+                key: None,
+            },
         }
+    }
+
+    // Finds the fastest thread count. Only the default candidates are saved for later plans,
+    // since a custom list may not contain the best one
+    pub async fn benchmark_threads(
+        &self,
+        model: &Path,
+        threads: Option<Vec<usize>>,
+    ) -> Result<ThreadBenchmark, BenchmarkError> {
+        if threads
+            .as_ref()
+            .is_some_and(|t| t.is_empty() || t.contains(&0))
+        {
+            return Err(BenchmarkError::InvalidThreads);
+        }
+        let (_slot, mut cancel) = self.claim_benchmark().await?;
+        let server = self.backend().await?.path;
+        let backend = self.plan_backend().await;
+        let plan = self.plan_for(backend.clone(), model, None).await?;
+        let hardware = tokio::task::spawn_blocking(HardwareInfo::collect)
+            .await
+            .map_err(std::io::Error::other)?;
+
+        let save = threads.is_none();
+        let threads = match threads {
+            Some(threads) => normalize_threads(threads),
+            None => hardware
+                .cpu
+                .as_ref()
+                .map(thread_candidates)
+                .ok_or(RecommendError::HardwareUnavailable)?,
+        };
+        let request = BenchmarkRequest {
+            server: server.into(),
+            model: model.to_path_buf(),
+            threads,
+            gpu_layers: plan.gpu_layers,
+        };
+        let results = self.run_benchmark(&request, &mut cancel, 0, 1).await?;
+        let best_threads = fastest(&results)
+            .map(|best| best.threads)
+            .ok_or_else(|| BenchmarkError::Failed("no results".into()))?;
+
+        let key = tuning_key(&hardware, backend.key, model).filter(|_| save);
+        let saved = key.is_some();
+        if let Some(key) = key {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            self.tuning.save(key, results.clone(), now)?;
+        }
+        Ok(ThreadBenchmark {
+            best_threads,
+            saved,
+            results,
+        })
+    }
+
+    // Measures what each backend would do with its own plan; never changes the active one
+    pub async fn compare_backend(
+        &self,
+        id: &str,
+        model: &Path,
+    ) -> Result<BackendComparison, BenchmarkError> {
+        let (_slot, mut cancel) = self.claim_benchmark().await?;
+        let candidate = self
+            .backends
+            .registry()?
+            .get(id)
+            .cloned()
+            .ok_or_else(|| BackendError::NotInstalled(id.into()))?;
+        let info = self.backend().await?;
+        let managed = (info.source == BackendSource::Managed)
+            .then(|| self.backends.active())
+            .flatten();
+
+        let active_plan = self.plan(model, None).await?;
+        let candidate_plan = self
+            .plan_for(managed_backend(&candidate), model, None)
+            .await?;
+        // The same thread count for both, so only the backend differs
+        let threads = active_plan.threads.unwrap_or(1);
+        let request = |server: PathBuf, plan: &Plan| BenchmarkRequest {
+            server,
+            model: model.to_path_buf(),
+            threads: vec![threads],
+            gpu_layers: plan.gpu_layers,
+        };
+
+        let active_request = request(info.path.into(), &active_plan);
+        let active = self
+            .run_benchmark(&active_request, &mut cancel, 0, 2)
+            .await?;
+        let candidate_request = request(candidate.server_path, &candidate_plan);
+        let other = self
+            .run_benchmark(&candidate_request, &mut cancel, 1, 2)
+            .await?;
+
+        Ok(BackendComparison::new(
+            BackendBenchmark {
+                id: managed.as_ref().map(|b| b.id.clone()),
+                variant: managed.map(|b| b.variant),
+                build: info.build,
+                result: active[0],
+            },
+            BackendBenchmark {
+                id: Some(candidate.id),
+                variant: Some(candidate.variant),
+                build: Some(candidate.build),
+                result: other[0],
+            },
+        ))
+    }
+
+    pub fn cancel_benchmark(&self) {
+        self.benchmark.cancel();
+    }
+
+    // Checks for a loaded model after claiming, as `start` checks the claim last
+    async fn claim_benchmark(
+        &self,
+    ) -> Result<(SlotGuard<'_>, watch::Receiver<bool>), BenchmarkError> {
+        let claimed = self.benchmark.claim()?;
+        if self.runtime.running_backend().await.is_some() {
+            return Err(BenchmarkError::ModelLoaded);
+        }
+        Ok(claimed)
+    }
+
+    // Reports progress as one of several equal stages
+    async fn run_benchmark(
+        &self,
+        request: &BenchmarkRequest,
+        cancel: &mut watch::Receiver<bool>,
+        stage: u32,
+        stages: u32,
+    ) -> Result<Vec<BenchmarkResult>, BenchmarkError> {
+        let spawner = self.runtime.spawner();
+        benchmark::run(spawner, request, cancel, |completed, total| {
+            (self.events)(Event::BenchmarkProgress(&BenchmarkProgress {
+                completed: stage * total + completed,
+                total: stages * total,
+            }));
+        })
+        .await
     }
 
     pub async fn backend(&self) -> Result<BackendInfo, RuntimeError> {
@@ -110,6 +288,9 @@ impl Engine {
         let plan = self.plan(model, Some(context)).await?;
         if plan.status == PlanStatus::DoesNotFit {
             return Err(RuntimeError::PlanDoesNotFit);
+        }
+        if self.benchmark.is_claimed() {
+            return Err(RuntimeError::BenchmarkRunning);
         }
         self.runtime
             .start(
@@ -158,8 +339,12 @@ impl Engine {
         self.backends.registry()
     }
 
-    pub async fn install_backend(&self, variant: String) -> Result<Registry, BackendError> {
-        self.backends.install(variant).await
+    pub async fn install_backend(
+        &self,
+        variant: String,
+        activate: bool,
+    ) -> Result<Registry, BackendError> {
+        self.backends.install(variant, activate).await
     }
 
     pub fn cancel_backend_install(&self) {
@@ -171,6 +356,16 @@ impl Engine {
     }
 
     pub async fn uninstall_backend(&self, id: &str) -> Result<Registry, BackendError> {
+        if self.benchmark.is_claimed() {
+            return Err(BackendError::InUse);
+        }
         self.backends.uninstall(id, &self.runtime).await
+    }
+}
+
+fn managed_backend(backend: &InstalledBackend) -> PlanBackend {
+    PlanBackend {
+        supports_gpu: backend.supports_gpu(),
+        key: Some(backend.key()),
     }
 }
