@@ -2,7 +2,9 @@ import { useTranslation } from "react-i18next";
 import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
 import { BackendsSettings } from "../features/backends/components/BackendsSettings";
+import { OtherVariants } from "../features/backends/components/OtherVariants";
 import { LanguageSelector } from "../features/settings/LanguageSelector";
+import { LlamaServerSettings } from "../features/settings/LlamaServerSettings";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -12,10 +14,14 @@ export function SettingsPage() {
       <PageHeader title={t("nav.settings")} />
       <PageBody>
         <div className="grid grid-cols-3 items-start gap-5">
-          <div className="col-span-2 min-w-0">
+          <div className="col-span-2 flex min-w-0 flex-col gap-4">
             <BackendsSettings />
           </div>
-          <LanguageSelector />
+          <div className="flex min-w-0 flex-col gap-4">
+            <OtherVariants />
+            <LanguageSelector />
+            <LlamaServerSettings />
+          </div>
         </div>
       </PageBody>
     </>

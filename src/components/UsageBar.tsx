@@ -3,14 +3,16 @@ interface UsageBarProps {
   total: number;
   label: string;
   className?: string;
+  // Use "progressbar" for a running task
+  role?: "meter" | "progressbar";
 }
 
-export function UsageBar({ used, total, label, className = "bg-weights" }: UsageBarProps) {
+export function UsageBar({ used, total, label, className = "bg-weights", role = "meter" }: UsageBarProps) {
   const percent = total > 0 ? Math.min(100, Math.max(0, (used / total) * 100)) : 0;
 
   return (
     <div
-      role="meter"
+      role={role}
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
