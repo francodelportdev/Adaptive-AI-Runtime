@@ -1,5 +1,5 @@
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -66,6 +66,7 @@ struct Inner {
     // Bumped on every start and stop so background tasks of an old process exit
     session: u64,
     child: Option<ManagedChild>,
+    backend: Option<PathBuf>,
     status: RuntimeStatus,
 }
 
@@ -88,6 +89,7 @@ impl RuntimeManager {
             inner: Arc::new(Mutex::new(Inner {
                 session: 0,
                 child: None,
+                backend: None,
                 status: RuntimeStatus::stopped(),
             })),
             logs: Arc::new(LogBuffer::default()),
@@ -103,6 +105,11 @@ impl RuntimeManager {
 
     pub fn logs(&self) -> Vec<LogLine> {
         self.logs.snapshot()
+    }
+
+    pub async fn running_backend(&self) -> Option<PathBuf> {
+        let inner = self.inner.lock().await;
+        inner.child.as_ref().and(inner.backend.clone())
     }
 
     pub async fn ready_port(&self) -> Result<u16, RuntimeError> {
@@ -161,6 +168,7 @@ impl RuntimeManager {
             let mut inner = self.inner.lock().await;
             inner.session += 1;
             inner.child = Some(managed);
+            inner.backend = Some(backend.to_path_buf());
             inner.status = status.clone();
             inner.session
         };

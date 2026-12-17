@@ -15,11 +15,12 @@ use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use crate::backends::BackendsState;
 use crate::recommender::{PlanStatus, ProfileCache, build_plan};
 
 pub use chat::{ChatEvent, ChatMessage};
 pub use error::RuntimeError;
-pub use locator::BackendInfo;
+pub use locator::{BINARY_NAME, BackendInfo, list_devices, probe_version};
 pub use logs::LogLine;
 pub use manager::{RuntimeManager, RuntimeStatus};
 pub use settings::RuntimeSettings;
@@ -53,19 +54,23 @@ impl SettingsState {
 }
 
 #[tauri::command]
-pub async fn get_backend(settings: State<'_, SettingsState>) -> Result<BackendInfo, RuntimeError> {
+pub async fn get_backend(
+    settings: State<'_, SettingsState>,
+    backends: State<'_, BackendsState>,
+) -> Result<BackendInfo, RuntimeError> {
     let configured = settings.current()?.llama_server_path;
-    locator::locate(configured.as_deref()).await
+    locator::locate(configured.as_deref(), backends.active_server().as_deref()).await
 }
 
 #[tauri::command]
 pub async fn set_backend_path(
     settings: State<'_, SettingsState>,
+    backends: State<'_, BackendsState>,
     path: Option<String>,
 ) -> Result<BackendInfo, RuntimeError> {
     let path = path.map(PathBuf::from);
     // Validate before saving so a broken path is never persisted
-    let backend = locator::locate(path.as_deref()).await;
+    let backend = locator::locate(path.as_deref(), backends.active_server().as_deref()).await;
     if path.is_some() && backend.is_err() {
         return backend;
     }
@@ -86,12 +91,17 @@ pub async fn start_runtime(
     app: AppHandle,
     manager: State<'_, RuntimeManager>,
     settings: State<'_, SettingsState>,
+    backends: State<'_, BackendsState>,
     cache: State<'_, ProfileCache>,
     model_path: String,
     context_size: u64,
 ) -> Result<RuntimeStatus, RuntimeError> {
     let current = settings.current()?;
-    let backend = locator::locate(current.llama_server_path.as_deref()).await?;
+    let backend = locator::locate(
+        current.llama_server_path.as_deref(),
+        backends.active_server().as_deref(),
+    )
+    .await?;
 
     let cache = cache.inner().clone();
     let plan_path = model_path.clone();

@@ -1,3 +1,4 @@
+mod backends;
 mod hardware;
 mod model;
 mod recommender;
@@ -13,6 +14,7 @@ pub fn run() {
         .manage(recommender::ProfileCache::default())
         .setup(|app| {
             app.manage(runtime::SettingsState::load(app.handle())?);
+            app.manage(backends::BackendsState::load(app.handle())?);
             app.manage(runtime::RuntimeManager::new()?);
             Ok(())
         })
@@ -21,6 +23,12 @@ pub fn run() {
             model::analyze_model,
             recommender::recommend_plan,
             recommender::evaluate_plan,
+            backends::get_backend_catalog,
+            backends::get_installed_backends,
+            backends::install_backend,
+            backends::cancel_backend_install,
+            backends::set_active_backend,
+            backends::uninstall_backend,
             runtime::get_backend,
             runtime::set_backend_path,
             runtime::start_runtime,
