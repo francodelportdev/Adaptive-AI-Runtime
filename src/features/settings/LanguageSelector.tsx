@@ -1,30 +1,35 @@
 import { useTranslation } from "react-i18next";
-import { changeLanguage, isLanguage, SUPPORTED_LANGUAGES } from "../../i18n";
+import { Card } from "../../components/Card";
+import { changeLanguage, SUPPORTED_LANGUAGES } from "../../i18n";
 
 export function LanguageSelector() {
   const { t, i18n } = useTranslation();
 
   return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="language-select" className="text-sm font-medium text-neutral-200">
-        {t("settings.language.label")}
-      </label>
-      <select
-        id="language-select"
-        value={i18n.resolvedLanguage}
-        onChange={(e) => {
-          const value = e.currentTarget.value;
-          if (isLanguage(value)) void changeLanguage(value);
-        }}
-        className="w-60 rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 focus:border-neutral-500 focus:outline-none"
+    <Card title={t("settings.language.label")}>
+      <div
+        role="radiogroup"
+        aria-label={t("settings.language.label")}
+        className="grid grid-cols-2 gap-1.5 rounded-tile bg-sidebar p-1"
       >
-        {SUPPORTED_LANGUAGES.map((lang) => (
-          <option key={lang} value={lang}>
-            {t(`languages.${lang}`)}
-          </option>
+        {SUPPORTED_LANGUAGES.map((language) => (
+          <label
+            key={language}
+            className="cursor-pointer rounded-control p-2 text-center text-muted transition-colors hover:text-text has-checked:bg-track has-checked:font-medium has-checked:text-text has-focus-visible:outline-2 has-focus-visible:outline-accent"
+          >
+            <input
+              type="radio"
+              name="language"
+              value={language}
+              checked={i18n.resolvedLanguage === language}
+              onChange={() => void changeLanguage(language)}
+              className="sr-only"
+            />
+            {t(`languages.${language}`)}
+          </label>
         ))}
-      </select>
-      <p className="text-xs text-neutral-500">{t("settings.language.hint")}</p>
-    </div>
+      </div>
+      <p className="text-xs text-muted">{t("settings.language.hint")}</p>
+    </Card>
   );
 }

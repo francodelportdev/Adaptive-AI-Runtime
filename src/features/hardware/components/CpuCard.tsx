@@ -1,9 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../../components/Badge";
 import { Card } from "../../../components/Card";
-import { InfoList } from "../../../components/InfoList";
+import { StatTile } from "../../../components/StatTile";
+import { checkedSimd } from "../inference";
 import type { CpuInfo } from "../types";
 import { useFormatters } from "../useFormatters";
+import { CardTag } from "./CardTag";
+import { HeadlineValue } from "./HeadlineValue";
 import { SectionErrorMessage } from "./SectionError";
 
 export function CpuCard({ cpu, error }: { cpu: CpuInfo | null; error?: string }) {
@@ -11,39 +14,33 @@ export function CpuCard({ cpu, error }: { cpu: CpuInfo | null; error?: string })
   const format = useFormatters();
 
   return (
-    <Card title={t("hardware.sections.cpu")}>
+    <Card title={t("hardware.sections.cpu")} aside={cpu && <CardTag label={cpu.architecture} />}>
       {error !== undefined && <SectionErrorMessage message={error} />}
       {cpu && (
-        <div className="flex flex-col gap-4">
-          <InfoList
-            items={[
-              { label: t("hardware.cpu.model"), value: format.text(cpu.brand) },
-              { label: t("hardware.cpu.vendor"), value: format.text(cpu.vendor) },
-              { label: t("hardware.cpu.architecture"), value: format.text(cpu.architecture) },
-              { label: t("hardware.cpu.physicalCores"), value: format.text(cpu.physicalCores) },
-              { label: t("hardware.cpu.logicalCores"), value: format.text(cpu.logicalCores) },
-              {
-                label: t("hardware.cpu.baseFrequency"),
-                value:
-                  cpu.baseFrequencyMhz === null
-                    ? format.text(null)
-                    : t("hardware.cpu.frequencyValue", { value: cpu.baseFrequencyMhz }),
-              },
-            ]}
-          />
-          <div>
-            <p className="mb-2 text-sm text-neutral-500">{t("hardware.cpu.simd")}</p>
-            {cpu.simd.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {cpu.simd.map((feature) => (
-                  <Badge key={feature} label={feature} />
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-neutral-400">{t("hardware.cpu.noSimd")}</p>
-            )}
-          </div>
-        </div>
+        <>
+          <HeadlineValue value={format.text(cpu.brand)} />
+          <dl className="grid grid-cols-3 gap-2.5">
+            <StatTile label={t("hardware.cpu.physicalCores")} value={format.text(cpu.physicalCores)} />
+            <StatTile label={t("hardware.cpu.logicalCores")} value={format.text(cpu.logicalCores)} />
+            <StatTile label={t("hardware.cpu.baseFrequency")} {...(cpu.baseFrequencyMhz === null
+                ? { value: format.text(null), text: true }
+                : { value: format.gigahertz(cpu.baseFrequencyMhz), suffix: " GHz" })} />
+          </dl>
+          <ul aria-label={t("hardware.cpu.simd")} className="flex flex-wrap gap-1.5">
+            {checkedSimd(cpu).map((feature) => (
+              <li key={feature} className="flex">
+                {cpu.simd.includes(feature) ? (
+                  <Badge label={feature} tone="accent" />
+                ) : (
+                  <span className="rounded-md border border-border-strong px-2 py-[3px] font-mono text-label text-muted">
+                    {feature} <span aria-hidden="true">✕</span>
+                    <span className="sr-only">{t("hardware.cpu.notSupported")}</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </Card>
   );

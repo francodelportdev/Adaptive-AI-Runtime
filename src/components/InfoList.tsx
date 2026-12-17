@@ -7,11 +7,11 @@ export interface InfoItem {
 
 export function InfoList({ items }: { items: InfoItem[] }) {
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
+    <dl className="flex flex-col gap-2">
       {items.map(({ label, value }) => (
-        <div key={label} className="contents">
-          <dt className="text-neutral-500">{label}</dt>
-          <dd className="break-words text-neutral-100 tabular-nums">{value}</dd>
+        <div key={label} className="flex items-baseline justify-between gap-4">
+          <dt className="shrink-0 text-muted">{label}</dt>
+          <dd className="min-w-0 text-right break-words tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>

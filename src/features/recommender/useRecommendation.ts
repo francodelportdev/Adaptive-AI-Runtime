@@ -6,7 +6,7 @@ const EVALUATE_DEBOUNCE_MS = 200;
 
 type RecommendationError = { kind: RecommendErrorKind | "unknown"; message: string | null };
 
-interface RecommendationState {
+export interface RecommendationState {
   recommended: Plan | null;
   plan: Plan | null;
   loading: boolean;

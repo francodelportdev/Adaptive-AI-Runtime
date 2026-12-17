@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "Adaptive AI Runtime"
+    "brand": "Adaptive",
+    "product": "AI Runtime"
   },
   "nav": {
     "label": "Navegación principal",
@@ -17,27 +18,30 @@
     "comingSoon": "Próximamente."
   },
   "settings": {
-    "description": "Configura la aplicación.",
     "language": {
       "label": "Idioma",
       "hint": "Elige el idioma de la interfaz."
     },
     "llamaServer": {
-      "label": "Ruta personalizada de llama-server",
       "hint": "Tiene prioridad sobre los backends gestionados. Úsala solo para tu propia compilación de llama.cpp.",
       "checking": "Buscando llama-server…",
-      "found": "llama-server, compilación {{build}}",
-      "foundUnknownBuild": "llama-server (compilación desconocida)",
       "sources": {
         "settings": "Ruta personalizada",
-        "managed": "Gestionado por la aplicación",
-        "systemPath": "Encontrado en el PATH del sistema"
+        "systemPath": "Encontrado en el PATH del sistema",
+        "managed": "Gestionado por la aplicación"
       },
       "browse": "Elegir archivo…",
       "recheck": "Comprobar de nuevo",
       "rejected": "Ese archivo no se guardó.",
+      "title": "Backend",
+      "name": "llama.cpp",
+      "active": "Activo",
+      "unavailable": "No disponible",
+      "build": "b{{build}}",
+      "unknownBuild": "compilación desconocida",
+      "label": "Ruta personalizada de llama-server",
       "clearCustomPath": "Dejar de usar la ruta personalizada",
-      "activeSource": "Origen activo:"
+      "activeSource": "Origen activo: {{source}}"
     }
   },
   "languages": {
@@ -45,7 +49,6 @@
     "es": "Español"
   },
   "hardware": {
-    "description": "Consulta el hardware detectado en este dispositivo.",
     "refresh": "Actualizar",
     "refreshing": "Actualizando…",
     "loading": "Detectando hardware…",
@@ -61,24 +64,19 @@
       "storage": "Almacenamiento"
     },
     "cpu": {
-      "model": "Modelo",
-      "vendor": "Fabricante",
-      "architecture": "Arquitectura",
-      "physicalCores": "Núcleos físicos",
-      "logicalCores": "Núcleos lógicos",
-      "baseFrequency": "Frecuencia base",
-      "frequencyValue": "{{value}} MHz",
+      "physicalCores": "Núcleos",
+      "logicalCores": "Hilos",
+      "baseFrequency": "Frec. base",
       "simd": "Soporte SIMD",
-      "noSimd": "No se detectó ninguno"
+      "notSupported": "no disponible"
     },
     "memory": {
-      "total": "RAM total",
-      "available": "RAM disponible",
       "usage": "{{percent}} en uso",
       "diskSwap": "Swap en disco",
       "zramSwap": "Swap zram",
       "swapValue": "{{free}} libres de {{total}}",
-      "noSwap": "Ninguno"
+      "noSwap": "Ninguno",
+      "swapNotUsed": "El swap no se cuenta como memoria para los modelos."
     },
     "gpu": {
       "none": "No se detectaron GPUs.",
@@ -101,14 +99,12 @@
       "sources": {
         "nvml": "Driver de NVIDIA (NVML)",
         "sysfs": "sysfs de Linux"
-      }
+      },
+      "usesSystemRam": "Ninguna, usa la RAM del sistema",
+      "usedForInference": "Se usa para inferencia"
     },
     "storage": {
       "none": "No se detectaron discos.",
-      "fileSystem": "Sistema de archivos",
-      "total": "Total",
-      "free": "Libre",
-      "type": "Tipo",
       "removable": "Extraíble",
       "types": {
         "ssd": "SSD",
@@ -119,30 +115,20 @@
       "freeOf": "{{free}} libres de {{total}}",
       "encryptedVolume": "Volumen cifrado ({{device}})",
       "mappedVolume": "Volumen mapeado ({{device}})"
+    },
+    "detectedAt": "Detectado a las {{time}}",
+    "free": "{{value}} libres",
+    "ofTotal": "de {{value}}",
+    "profile": {
+      "title": "Perfil de inferencia",
+      "cpu": "Inferencia en CPU",
+      "gpu": "Inferencia en GPU"
     }
   },
   "models": {
-    "description": "Inspecciona un modelo GGUF local antes de ejecutarlo.",
-    "selectFile": "Seleccionar archivo de modelo",
     "analyzing": "Leyendo los metadatos del modelo…",
-    "empty": "Selecciona un archivo .gguf para ver sus detalles.",
+    "empty": "Abre un archivo .gguf para ver cómo se ejecutaría en este equipo.",
     "unknown": "Desconocido",
-    "card": {
-      "title": "Modelo",
-      "architecture": "Arquitectura",
-      "parameters": "Parámetros",
-      "quantization": "Cuantización",
-      "quantizationInferred": "deducida de los tipos de tensor",
-      "fileSize": "Tamaño del archivo",
-      "contextLength": "Longitud de contexto",
-      "tokens_one": "{{value}} token",
-      "tokens_other": "{{value}} tokens",
-      "layers": "Capas",
-      "kvCache": "Memoria estimada de la caché KV",
-      "kvCacheAt_one": "Con {{value}} token",
-      "kvCacheAt_other": "Con {{value}} tokens",
-      "kvCacheHint": "Caché F16 de claves y valores en todas las capas. No incluye los pesos del modelo."
-    },
     "errors": {
       "notGguf": "Este archivo no es un modelo GGUF.",
       "unsupportedVersion": "Esta versión de GGUF no está soportada.",
@@ -151,12 +137,19 @@
       "io": "No se pudo leer el archivo.",
       "task": "El análisis se interrumpió.",
       "unknown": "No se pudo analizar el modelo."
-    }
+    },
+    "current": "Modelo",
+    "open": "Abrir modelo GGUF",
+    "openAnother": "Abrir otro modelo",
+    "layers_one": "{{count}} capa",
+    "layers_other": "{{count}} capas",
+    "contextMax": "{{value}} ctx máx.",
+    "quantizationInferred": "Cuantización deducida de los tipos de tensor"
   },
   "recommendation": {
-    "title": "Recomendación",
+    "title": "Plan de ejecución",
     "loading": "Planificando cómo ejecutar este modelo…",
-    "why": "Por qué",
+    "why": "Por qué este plan",
     "requiresClosingApps": "Requiere cerrar otras aplicaciones",
     "status": {
       "comfortable": "Holgado",
@@ -176,7 +169,9 @@
     "context": {
       "label": "Tamaño de contexto",
       "tokens": "{{value}} tokens",
-      "recommended": "Recomendado"
+      "recommended": "recomendado",
+      "kvPerToken": "La caché KV crece {{value}} por token",
+      "use": "Usar contexto de {{value}}"
     },
     "memory": {
       "ram": "RAM",
@@ -186,9 +181,9 @@
       "overhead": "Sobrecarga",
       "free": "Libre {{value}}",
       "over": "Supera el presupuesto en {{value}}",
-      "usedOfBudget": "{{used}} de {{budget}} de presupuesto",
-      "usedOfBudgetClosingApps": "{{used}} de {{budget}} de presupuesto, tras cerrar aplicaciones",
-      "availableNow": "{{value}} disponibles ahora"
+      "availableNow": "{{value}} disponibles ahora",
+      "ofBudget": "de {{budget}} de presupuesto",
+      "ofBudgetClosingApps": "de {{budget}} de presupuesto, tras cerrar aplicaciones"
     },
     "reasons": {
       "weightsFromFileSize": "Hay tipos de tensor desconocidos, así que el tamaño de los pesos se estima con el tamaño del archivo ({{fileSize}}) repartido entre las capas.",
@@ -198,7 +193,6 @@
       "contextLimitedToKeepGpuLayers": "Contexto limitado a {{contextSize}} de {{maxContext}} tokens para mantener {{gpuLayers}} capas en la GPU; un contexto mayor devolvería capas a la CPU.",
       "layersTradedForContext": "{{tradedLayers}} capa(s) pasan de la GPU a la CPU para llegar a {{contextSize}} tokens de contexto (como máximo se ceden {{maxTraded}} para esto).",
       "noDedicatedGpu": "No se encontró una GPU con VRAM dedicada conocida. Las GPU integradas aún no se usan, así que el modelo se ejecuta en la CPU.",
-      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU.",
       "fullOffload": "Las {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM, incluida su caché KV.",
       "partialOffload": "{{gpuLayers}} de {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM; el resto se ejecuta en la CPU.",
       "gpuTooSmall": "Una sola capa necesita {{needed}} de VRAM, más que el presupuesto de {{vramBudget}}, así que no se usa la GPU.",
@@ -210,7 +204,8 @@
       "kvCacheSize": "La caché KV ocupa {{kvBytes}} con {{contextSize}} tokens (claves y valores F16 en todas las capas).",
       "swapNotCounted": "El swap ({{swap}}) no se cuenta como memoria utilizable: ejecutar un modelo desde swap o zram es demasiado lento.",
       "threadsFromPhysicalCores": "Usa {{threads}} hilos de CPU, uno por núcleo físico.",
-      "threadsUnknown": "Se desconoce el número de núcleos físicos, así que el número de hilos queda en manos del runtime."
+      "threadsUnknown": "Se desconoce el número de núcleos físicos, así que el número de hilos queda en manos del runtime.",
+      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU."
     },
     "errors": {
       "model": "No se pudo leer el archivo del modelo.",
@@ -219,6 +214,12 @@
       "invalidContext": "Tamaño de contexto no válido.",
       "task": "La planificación se interrumpió.",
       "unknown": "No se pudo planificar cómo ejecutar este modelo."
+    },
+    "speedNote": "La velocidad se mide tras la primera respuesta, nunca se estima.",
+    "tiles": {
+      "gpuLayers": "Capas GPU",
+      "context": "Contexto",
+      "threads": "Hilos"
     }
   },
   "runtime": {
@@ -256,33 +257,57 @@
       "settings": "No se pudieron guardar los ajustes.",
       "io": "No se pudo iniciar llama-server.",
       "unknown": "Algo salió mal."
+    },
+    "card": {
+      "title": "Runtime",
+      "checking": "Buscando llama-server…",
+      "missing": "llama-server no encontrado",
+      "unknownBuild": "llama.cpp, sin versión",
+      "build": "llama.cpp b{{build}}"
     }
   },
   "chat": {
-    "description": "Habla con el modelo en ejecución. La conversación no se guarda.",
     "noModel": "Ningún modelo cargado",
-    "modelDetails": "{{contextSize}} ctx · {{gpuLayers}} capas en GPU",
-    "stop": "Detener",
+    "stop": "Detener modelo",
     "send": "Enviar",
     "cancel": "Cancelar",
     "placeholder": "Escribe un mensaje. Enter para enviar, Shift+Enter para nueva línea.",
     "placeholderNotReady": "Ejecuta un modelo desde la página Modelos para empezar a chatear.",
     "empty": "Todavía no hay mensajes.",
     "cancelled": "Generación cancelada.",
-    "timings": "Prompt {{prompt}} tok/s · Generación {{generation}} tok/s · {{tokens}} tokens"
+    "new": "Nuevo chat",
+    "contextMeta": "{{value}} ctx",
+    "message": "Mensaje",
+    "generating": "generando…",
+    "speedUnit": "tok/s",
+    "privacy": "Se ejecuta localmente. Nada sale de este equipo. La conversación no se guarda.",
+    "timings": {
+      "prompt": "prompt {{value}} tok/s",
+      "generation": "gen {{value}} tok/s",
+      "tokens": "{{value}} tok"
+    },
+    "session": {
+      "title": "Sesión",
+      "status": "Estado",
+      "generation": "Generación",
+      "prompt": "Prompt",
+      "measured": "Medido en la última respuesta.",
+      "notMeasured": "Se mide tras la primera respuesta.",
+      "automatic": "Automático"
+    }
   },
   "backends": {
-    "title": "Backends",
-    "hint": "Compilaciones de llama.cpp que ejecutan tus modelos. La aplicación descarga las oficiales desde GitHub.",
+    "recommendedTitle": "Recomendado para este equipo",
+    "size": "Tamaño de descarga",
+    "checksum": "Suma de verificación",
     "loading": "Buscando compilaciones de llama.cpp…",
-    "recommended": "Recomendado: {{variant}} (compilación {{build}})",
     "installRecommended": "Instalar recomendado",
     "install": "Instalar",
     "installed": "Instalado",
     "otherVariants": "Otras variantes compatibles",
     "checksumAvailable": "SHA-256 disponible",
     "checksumMissing": "Sin suma de verificación publicada",
-    "needsVendorRuntime": "puede necesitar controladores o bibliotecas del fabricante",
+    "needsVendorRuntime": "Puede necesitar controladores o bibliotecas del fabricante.",
     "installedTitle": "Backends instalados",
     "noneInstalled": "No hay backends gestionados instalados.",
     "buildVariant": "Compilación {{build}} · {{variant}}",
@@ -294,7 +319,6 @@
     "setActive": "Activar",
     "uninstall": "Desinstalar",
     "cancel": "Cancelar",
-    "advanced": "Avanzado",
     "reasons": {
       "nvidiaCuda": "GPU NVIDIA con VRAM dedicada: CUDA es compatible con tu controlador y tu GPU.",
       "nvidiaVulkanFallback": "GPU NVIDIA sin compilación CUDA o controlador compatible: se usa Vulkan como alternativa.",

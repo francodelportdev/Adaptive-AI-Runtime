@@ -1,31 +1,39 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronIcon } from "../../../components/icons";
 import type { LogLine } from "../types";
 
 export function LogsPanel({ logs }: { logs: LogLine[] }) {
   const { t } = useTranslation();
-  const end = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [logs]);
+    if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [logs, open]);
 
   return (
-    <details className="rounded-lg border border-neutral-800 bg-neutral-900/50">
-      <summary className="cursor-pointer px-4 py-2 text-sm text-neutral-400 select-none hover:text-neutral-200">
+    <details
+      className="group border-t border-border pt-3.5"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="flex list-none items-center justify-between rounded-xs font-medium select-none">
         {t("runtime.logs.title", { count: logs.length })}
+        <ChevronIcon className="transition-transform group-open:rotate-180" />
       </summary>
-      <div className="max-h-72 overflow-y-auto border-t border-neutral-800 px-4 py-2 font-mono text-xs leading-relaxed">
-        {logs.length === 0 && <p className="text-neutral-500">{t("runtime.logs.empty")}</p>}
+      <div
+        ref={list}
+        tabIndex={0}
+        role="region"
+        aria-label={t("runtime.logs.title", { count: logs.length })}
+        className="mt-2 h-56 overflow-y-auto rounded-control bg-sidebar p-2.5 font-mono text-[10.5px] leading-relaxed text-muted"
+      >
+        {logs.length === 0 && <p>{t("runtime.logs.empty")}</p>}
         {logs.map((line, index) => (
-          <p
-            key={index}
-            className={`break-all whitespace-pre-wrap ${line.stream === "stderr" ? "text-neutral-400" : "text-neutral-300"}`}
-          >
+          <p key={index} className={`break-all whitespace-pre-wrap ${line.stream === "stdout" ? "text-text-soft" : ""}`}>
             {line.text}
           </p>
         ))}
-        <div ref={end} />
       </div>
     </details>
   );

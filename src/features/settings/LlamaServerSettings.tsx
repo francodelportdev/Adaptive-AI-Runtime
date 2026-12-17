@@ -1,7 +1,9 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import type { RuntimeErrorInfo } from "../runtime/errors";
 import { useRuntime } from "../runtime/RuntimeProvider";
 
@@ -23,20 +25,17 @@ export function LlamaServerSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div>
-        <p className="text-sm font-medium text-neutral-200">{t("settings.llamaServer.label")}</p>
-        <p className="text-xs text-neutral-500">{t("settings.llamaServer.hint")}</p>
-      </div>
+    <Card title={t("settings.llamaServer.label")}>
+      <p className="text-text-soft">{t("settings.llamaServer.hint")}</p>
 
       {rejected && (
-        <p role="alert" className="text-xs text-red-400">
-          {t("settings.llamaServer.rejected")} {t(`runtime.errors.${rejected.kind}`)}
-          {rejected.message && <span className="mt-0.5 block font-mono">{rejected.message}</span>}
-        </p>
+        <Alert
+          message={`${t("settings.llamaServer.rejected")} ${t(`runtime.errors.${rejected.kind}`)}`}
+          detail={rejected.message}
+        />
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <Button onClick={() => void browse()} disabled={saving}>
           {t("settings.llamaServer.browse")}
         </Button>
@@ -49,6 +48,6 @@ export function LlamaServerSettings() {
           {t("settings.llamaServer.recheck")}
         </Button>
       </div>
-    </div>
+    </Card>
   );
 }

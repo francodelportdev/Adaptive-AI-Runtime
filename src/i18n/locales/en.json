@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "Adaptive AI Runtime"
+    "brand": "Adaptive",
+    "product": "AI Runtime"
   },
   "nav": {
     "label": "Main navigation",
@@ -17,27 +18,30 @@
     "comingSoon": "Coming soon."
   },
   "settings": {
-    "description": "Configure the application.",
     "language": {
       "label": "Language",
       "hint": "Choose the language of the interface."
     },
     "llamaServer": {
-      "label": "Custom llama-server path",
       "hint": "Overrides the managed backends. Use it only for your own llama.cpp build.",
       "checking": "Checking llama-server…",
-      "found": "llama-server build {{build}}",
-      "foundUnknownBuild": "llama-server (unknown build)",
       "sources": {
         "settings": "Custom path",
-        "managed": "Managed by the app",
-        "systemPath": "Found on the system PATH"
+        "systemPath": "Found on the system PATH",
+        "managed": "Managed by the app"
       },
       "browse": "Choose file…",
       "recheck": "Check again",
       "rejected": "That file was not saved.",
+      "title": "Backend",
+      "name": "llama.cpp",
+      "active": "Active",
+      "unavailable": "Unavailable",
+      "build": "b{{build}}",
+      "unknownBuild": "unknown build",
+      "label": "Custom llama-server path",
       "clearCustomPath": "Stop using custom path",
-      "activeSource": "Active source:"
+      "activeSource": "Active source: {{source}}"
     }
   },
   "languages": {
@@ -45,7 +49,6 @@
     "es": "Español"
   },
   "hardware": {
-    "description": "Inspect the hardware detected on this device.",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "loading": "Detecting hardware…",
@@ -61,24 +64,19 @@
       "storage": "Storage"
     },
     "cpu": {
-      "model": "Model",
-      "vendor": "Vendor",
-      "architecture": "Architecture",
-      "physicalCores": "Physical cores",
-      "logicalCores": "Logical cores",
-      "baseFrequency": "Base frequency",
-      "frequencyValue": "{{value}} MHz",
+      "physicalCores": "Cores",
+      "logicalCores": "Threads",
+      "baseFrequency": "Base clock",
       "simd": "SIMD support",
-      "noSimd": "None detected"
+      "notSupported": "not supported"
     },
     "memory": {
-      "total": "Total RAM",
-      "available": "Available RAM",
       "usage": "{{percent}} in use",
       "diskSwap": "Disk swap",
       "zramSwap": "zram swap",
       "swapValue": "{{free}} free of {{total}}",
-      "noSwap": "None"
+      "noSwap": "None",
+      "swapNotUsed": "Swap is not counted as memory for models."
     },
     "gpu": {
       "none": "No GPUs detected.",
@@ -101,14 +99,12 @@
       "sources": {
         "nvml": "NVIDIA driver (NVML)",
         "sysfs": "Linux sysfs"
-      }
+      },
+      "usesSystemRam": "None, uses system RAM",
+      "usedForInference": "Used for inference"
     },
     "storage": {
       "none": "No disks detected.",
-      "fileSystem": "File system",
-      "total": "Total",
-      "free": "Free",
-      "type": "Type",
       "removable": "Removable",
       "types": {
         "ssd": "SSD",
@@ -119,30 +115,20 @@
       "freeOf": "{{free}} free of {{total}}",
       "encryptedVolume": "Encrypted volume ({{device}})",
       "mappedVolume": "Mapped volume ({{device}})"
+    },
+    "detectedAt": "Detected {{time}}",
+    "free": "{{value}} free",
+    "ofTotal": "of {{value}}",
+    "profile": {
+      "title": "Inference profile",
+      "cpu": "CPU inference",
+      "gpu": "GPU inference"
     }
   },
   "models": {
-    "description": "Inspect a local GGUF model before running it.",
-    "selectFile": "Select model file",
     "analyzing": "Reading model metadata…",
-    "empty": "Select a .gguf file to see its details.",
+    "empty": "Open a .gguf file to see how it would run on this computer.",
     "unknown": "Unknown",
-    "card": {
-      "title": "Model",
-      "architecture": "Architecture",
-      "parameters": "Parameters",
-      "quantization": "Quantization",
-      "quantizationInferred": "inferred from tensor types",
-      "fileSize": "File size",
-      "contextLength": "Context length",
-      "tokens_one": "{{value}} token",
-      "tokens_other": "{{value}} tokens",
-      "layers": "Layers",
-      "kvCache": "Estimated KV cache memory",
-      "kvCacheAt_one": "At {{value}} token",
-      "kvCacheAt_other": "At {{value}} tokens",
-      "kvCacheHint": "F16 cache for keys and values across all layers. Model weights are not included."
-    },
     "errors": {
       "notGguf": "This file is not a GGUF model.",
       "unsupportedVersion": "This GGUF version is not supported.",
@@ -151,12 +137,19 @@
       "io": "The file could not be read.",
       "task": "The analysis was interrupted.",
       "unknown": "The model could not be analyzed."
-    }
+    },
+    "current": "Model",
+    "open": "Open GGUF model",
+    "openAnother": "Open another model",
+    "layers_one": "{{count}} layer",
+    "layers_other": "{{count}} layers",
+    "contextMax": "{{value}} ctx max",
+    "quantizationInferred": "Quantization inferred from tensor types"
   },
   "recommendation": {
-    "title": "Recommendation",
+    "title": "Run plan",
     "loading": "Planning how to run this model…",
-    "why": "Why",
+    "why": "Why this plan",
     "requiresClosingApps": "Requires closing other apps",
     "status": {
       "comfortable": "Comfortable",
@@ -176,7 +169,9 @@
     "context": {
       "label": "Context size",
       "tokens": "{{value}} tokens",
-      "recommended": "Recommended"
+      "recommended": "recommended",
+      "kvPerToken": "KV cache grows {{value}} per token",
+      "use": "Use {{value}} context"
     },
     "memory": {
       "ram": "RAM",
@@ -186,9 +181,9 @@
       "overhead": "Overhead",
       "free": "Free {{value}}",
       "over": "Over budget by {{value}}",
-      "usedOfBudget": "{{used}} of {{budget}} budget",
-      "usedOfBudgetClosingApps": "{{used}} of {{budget}} budget, after closing apps",
-      "availableNow": "{{value}} available now"
+      "availableNow": "{{value}} available now",
+      "ofBudget": "of {{budget}} budget",
+      "ofBudgetClosingApps": "of {{budget}} budget, after closing apps"
     },
     "reasons": {
       "weightsFromFileSize": "Some tensor types are unknown, so weight sizes are estimated from the file size ({{fileSize}}) spread evenly across layers.",
@@ -198,7 +193,6 @@
       "contextLimitedToKeepGpuLayers": "Context limited to {{contextSize}} of {{maxContext}} tokens to keep {{gpuLayers}} layers on the GPU; a larger context would push layers back to the CPU.",
       "layersTradedForContext": "{{tradedLayers}} layer(s) moved from the GPU to the CPU to reach {{contextSize}} tokens of context (at most {{maxTraded}} are traded for this).",
       "noDedicatedGpu": "No GPU with known dedicated VRAM was found. Integrated GPUs are not used yet, so the model runs on the CPU.",
-      "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU.",
       "fullOffload": "All {{totalLayers}} layers fit in the {{vramBudget}} VRAM budget, including their KV cache.",
       "partialOffload": "{{gpuLayers}} of {{totalLayers}} layers fit in the {{vramBudget}} VRAM budget; the rest run on the CPU.",
       "gpuTooSmall": "Even one layer needs {{needed}} of VRAM, more than the {{vramBudget}} budget, so the GPU is not used.",
@@ -210,7 +204,8 @@
       "kvCacheSize": "The KV cache takes {{kvBytes}} at {{contextSize}} tokens (F16 keys and values in every layer).",
       "swapNotCounted": "Swap ({{swap}}) is not counted as usable memory: running a model from swap or zram is too slow.",
       "threadsFromPhysicalCores": "Uses {{threads}} CPU threads, one per physical core.",
-      "threadsUnknown": "The number of physical cores is unknown, so the thread count is left to the runtime."
+      "threadsUnknown": "The number of physical cores is unknown, so the thread count is left to the runtime.",
+      "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU."
     },
     "errors": {
       "model": "The model file could not be read.",
@@ -219,6 +214,12 @@
       "invalidContext": "Invalid context size.",
       "task": "The planning was interrupted.",
       "unknown": "Could not plan how to run this model."
+    },
+    "speedNote": "Speed is measured after the first reply, never estimated.",
+    "tiles": {
+      "gpuLayers": "GPU layers",
+      "context": "Context",
+      "threads": "Threads"
     }
   },
   "runtime": {
@@ -256,33 +257,57 @@
       "settings": "Settings could not be saved.",
       "io": "llama-server could not be started.",
       "unknown": "Something went wrong."
+    },
+    "card": {
+      "title": "Runtime",
+      "checking": "Checking llama-server…",
+      "missing": "llama-server not found",
+      "unknownBuild": "llama.cpp, unknown build",
+      "build": "llama.cpp b{{build}}"
     }
   },
   "chat": {
-    "description": "Talk to the running model. The conversation is not saved.",
     "noModel": "No model loaded",
-    "modelDetails": "{{contextSize}} ctx · {{gpuLayers}} GPU layers",
-    "stop": "Stop",
+    "stop": "Stop model",
     "send": "Send",
     "cancel": "Cancel",
     "placeholder": "Write a message. Enter to send, Shift+Enter for a new line.",
     "placeholderNotReady": "Run a model from the Models page to start chatting.",
     "empty": "No messages yet.",
     "cancelled": "Generation cancelled.",
-    "timings": "Prompt {{prompt}} tok/s · Generation {{generation}} tok/s · {{tokens}} tokens"
+    "new": "New chat",
+    "contextMeta": "{{value}} ctx",
+    "message": "Message",
+    "generating": "generating…",
+    "speedUnit": "tok/s",
+    "privacy": "Runs locally. Nothing leaves this computer. The conversation is not saved.",
+    "timings": {
+      "prompt": "prompt {{value}} tok/s",
+      "generation": "gen {{value}} tok/s",
+      "tokens": "{{value}} tok"
+    },
+    "session": {
+      "title": "Session",
+      "status": "Status",
+      "generation": "Generation",
+      "prompt": "Prompt",
+      "measured": "Measured on the last reply.",
+      "notMeasured": "Measured after the first reply.",
+      "automatic": "Automatic"
+    }
   },
   "backends": {
-    "title": "Backends",
-    "hint": "llama.cpp builds that run your models. The app downloads official builds from GitHub.",
+    "recommendedTitle": "Recommended for this machine",
+    "size": "Download size",
+    "checksum": "Checksum",
     "loading": "Looking for llama.cpp builds…",
-    "recommended": "Recommended: {{variant}} (build {{build}})",
     "installRecommended": "Install recommended",
     "install": "Install",
     "installed": "Installed",
     "otherVariants": "Other compatible variants",
     "checksumAvailable": "SHA-256 available",
     "checksumMissing": "No checksum published",
-    "needsVendorRuntime": "may need vendor drivers or libraries",
+    "needsVendorRuntime": "May need vendor drivers or libraries.",
     "installedTitle": "Installed backends",
     "noneInstalled": "No managed backends installed.",
     "buildVariant": "Build {{build}} · {{variant}}",
@@ -294,7 +319,6 @@
     "setActive": "Set active",
     "uninstall": "Uninstall",
     "cancel": "Cancel",
-    "advanced": "Advanced",
     "reasons": {
       "nvidiaCuda": "NVIDIA GPU with dedicated VRAM: CUDA matches your driver and GPU.",
       "nvidiaVulkanFallback": "NVIDIA GPU without a compatible CUDA build or driver: Vulkan is the fallback.",

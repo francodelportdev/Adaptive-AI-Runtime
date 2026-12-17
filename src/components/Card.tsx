@@ -1,16 +1,24 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
+import { SectionLabel } from "./SectionLabel";
 
 interface CardProps {
   title: string;
+  aside?: ReactNode;
   children: ReactNode;
 }
 
-export function Card({ title, children }: CardProps) {
+export function Card({ title, aside, children }: CardProps) {
+  const titleId = useId();
+
   return (
-    <section className="min-w-0 rounded-lg border border-neutral-800 bg-neutral-900/50 p-5">
-      <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-        {title}
-      </h2>
+    <section
+      aria-labelledby={titleId}
+      className="flex min-w-0 flex-col gap-3.5 rounded-card border border-border bg-panel px-6 py-5"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <SectionLabel id={titleId}>{title}</SectionLabel>
+        {aside}
+      </div>
       {children}
     </section>
   );

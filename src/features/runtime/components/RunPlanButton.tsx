@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../../../components/Button";
+import { PlayIcon } from "../../../components/icons";
 import type { RuntimeErrorInfo } from "../errors";
 import { useRuntime } from "../RuntimeProvider";
 
@@ -37,18 +39,19 @@ export function RunPlanButton({ modelPath, contextSize, planReady, doesNotFit, o
   };
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <button
-        type="button"
+    <div className="flex max-w-80 flex-col items-end gap-1.5 text-right">
+      <Button
+        primary
+        large
         onClick={() => void run()}
         disabled={disabledReason !== null || !planReady || starting}
-        className="self-start rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-neutral-800 disabled:text-neutral-500"
       >
+        <PlayIcon />
         {starting ? t("runtime.run.starting") : t("runtime.run.button")}
-      </button>
-      {disabledReason && <p className="text-xs text-neutral-500">{disabledReason}</p>}
+      </Button>
+      {disabledReason && <p className="text-xs text-muted">{disabledReason}</p>}
       {error && (
-        <p role="alert" className="text-xs text-red-400">
+        <p role="alert" className="text-xs text-danger">
           {t(`runtime.errors.${error.kind}`)}
         </p>
       )}
