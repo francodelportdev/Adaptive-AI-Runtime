@@ -69,7 +69,9 @@ impl ApiState {
             if plan.status == PlanStatus::DoesNotFit {
                 return Err(ApiError::does_not_fit(&model.id, &plan));
             }
-            self.engine.start(&model.path, plan.context_size).await?;
+            self.engine
+                .start_as(&model.path, plan.context_size, Some(&model.id))
+                .await?;
             *self.plan.lock().await = Some((model.path.clone(), plan));
         }
         self.wait_until_ready().await?;

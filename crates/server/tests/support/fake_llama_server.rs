@@ -37,7 +37,11 @@ async fn main() {
 }
 
 async fn chat(Json(body): Json<Value>) -> axum::response::Response {
-    let model = body.get("model").cloned().unwrap_or(Value::Null);
+    // Like llama-server, reports the --alias it was started with, whatever the request says
+    let model = std::env::args()
+        .skip_while(|a| a != "--alias")
+        .nth(1)
+        .map_or(Value::Null, Value::String);
     if body.get("stream").and_then(Value::as_bool) == Some(true) {
         let chunk = |content: &str| json!({ "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": { "content": content } }] });
         let text = format!(

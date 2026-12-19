@@ -280,6 +280,16 @@ impl Engine {
     }
 
     pub async fn start(&self, model: &Path, context: u64) -> Result<RuntimeStatus, RuntimeError> {
+        self.start_as(model, context, None).await
+    }
+
+    // `name` is what llama-server reports as the model, e.g. the API's model id
+    pub async fn start_as(
+        &self,
+        model: &Path,
+        context: u64,
+        name: Option<&str>,
+    ) -> Result<RuntimeStatus, RuntimeError> {
         let settings = self.settings.current()?;
         let backend = self.locate(settings.llama_server_path.as_deref()).await?;
         let plan = self.plan(model, Some(context)).await?;
@@ -295,7 +305,10 @@ impl Engine {
             .start(
                 Path::new(&backend.path),
                 model,
-                LaunchConfig::from(&plan),
+                LaunchConfig {
+                    alias: name.map(str::to_owned),
+                    ..LaunchConfig::from(&plan)
+                },
                 Duration::from_secs(settings.health_timeout_secs),
             )
             .await;
