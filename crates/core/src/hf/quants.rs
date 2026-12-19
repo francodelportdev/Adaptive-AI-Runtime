@@ -75,7 +75,11 @@ pub fn quant_name(file_name: &str) -> Option<String> {
         .next()
         .unwrap_or(file_name)
         .trim_end_matches(".gguf");
-    let upper = stem.to_uppercase();
+    // Some repos write "fp16" for llama.cpp's F16
+    let upper = stem
+        .to_uppercase()
+        .replace("FP16", "F16")
+        .replace("FP32", "F32");
     let boundary = |c: Option<char>| c.is_none_or(|c| matches!(c, '-' | '.' | '_'));
     for quant in QUANTS.iter().chain(FLOATS.iter()) {
         for (at, _) in upper.match_indices(quant) {
@@ -182,6 +186,10 @@ mod tests {
         assert_eq!(quant_name("model.IQ4_XS.gguf").as_deref(), Some("IQ4_XS"));
         assert_eq!(quant_name("model-bf16.gguf").as_deref(), Some("BF16"));
         assert_eq!(quant_name("model-f16.gguf").as_deref(), Some("F16"));
+        assert_eq!(
+            quant_name("qwen2.5-0.5b-instruct-fp16.gguf").as_deref(),
+            Some("F16")
+        );
         assert_eq!(quant_name("model.gguf"), None);
         assert_eq!(quality_tier("Q8_0"), QualityTier::NearOriginal);
         assert_eq!(quality_tier("UD-Q4_K_XL"), QualityTier::Balanced);
