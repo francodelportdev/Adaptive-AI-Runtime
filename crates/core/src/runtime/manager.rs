@@ -345,8 +345,11 @@ mod tests {
 
     #[test]
     fn picks_a_bindable_localhost_port() {
-        let port = free_port().expect("port");
-        assert!(port > 0);
-        assert!(TcpListener::bind((LOCALHOST, port)).is_ok());
+        // Tests running in parallel may take a picked port before it is bound again
+        let bindable = (0..5).any(|_| {
+            let port = free_port().expect("port");
+            port > 0 && TcpListener::bind((LOCALHOST, port)).is_ok()
+        });
+        assert!(bindable);
     }
 }

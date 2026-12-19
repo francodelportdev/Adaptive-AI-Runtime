@@ -132,7 +132,16 @@ mod tests {
         first.unpin(true);
         assert!(second.ensure().is_err());
         first.release_if_unpinned();
-        second.ensure().expect("released");
+        // A child forked by another test may hold a copy of the lock until its exec closes it
+        let mut released = second.ensure();
+        for _ in 0..50 {
+            if released.is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            released = second.ensure();
+        }
+        released.expect("released");
         assert!(first.pin().is_err());
         let _ = fs::remove_dir_all(dir);
     }

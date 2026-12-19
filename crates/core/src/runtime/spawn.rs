@@ -9,6 +9,7 @@ use std::io;
 use std::process::Command as StdCommand;
 use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
 use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
@@ -17,6 +18,16 @@ pub struct ManagedChild {
     pub child: Child,
     #[cfg(windows)]
     _job: windows_job::Job,
+}
+
+// Linux refuses to run a file that is open for writing ("Text file busy"). Right after a
+// file is written, a child forked at that moment by another thread may still hold it open
+// until its own exec closes the copy, so the error clears within milliseconds
+pub const BUSY_RETRIES: u32 = 10;
+pub const BUSY_DELAY: Duration = Duration::from_millis(20);
+
+pub fn is_busy(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::ExecutableFileBusy
 }
 
 type Request = (StdCommand, oneshot::Sender<io::Result<ManagedChild>>);
@@ -56,7 +67,18 @@ fn spawn_here(command: StdCommand) -> io::Result<ManagedChild> {
     #[cfg(target_os = "linux")]
     let command = set_parent_death_signal(command);
 
-    let child = Command::from(command).kill_on_drop(true).spawn()?;
+    let mut command = Command::from(command);
+    command.kill_on_drop(true);
+    let mut attempt = 0;
+    let child = loop {
+        match command.spawn() {
+            Err(error) if is_busy(&error) && attempt < BUSY_RETRIES => {
+                attempt += 1;
+                thread::sleep(BUSY_DELAY);
+            }
+            result => break result?,
+        }
+    };
 
     #[cfg(windows)]
     {
