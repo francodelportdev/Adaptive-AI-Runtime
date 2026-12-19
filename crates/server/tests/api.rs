@@ -1,0 +1,398 @@
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use adaptive_runtime_core::model::GgufBuilder;
+use adaptive_runtime_core::{AppPaths, Engine};
+use adaptive_runtime_server::{LocalServer, ServerConfig, ServerError};
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+const FAKE_SERVER: &str = env!("CARGO_BIN_EXE_fake-llama-server");
+const KEY: &str = "test-key";
+
+fn gguf(layers: u32, embedding: u32) -> Vec<u8> {
+    GgufBuilder::new(3)
+        .string("general.architecture", "llama")
+        .u32("llama.block_count", layers)
+        .u32("llama.context_length", 4096)
+        .u32("llama.embedding_length", embedding)
+        .u32("llama.attention.head_count", 4)
+        .u32("llama.attention.head_count_kv", 4)
+        .tensor("token_embd.weight", &[64, 32], 0)
+        .tensor("blk.0.attn_q.weight", &[64, 64], 0)
+        .build()
+}
+
+struct Setup {
+    root: PathBuf,
+    engine: Arc<Engine>,
+}
+
+impl Setup {
+    async fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("api-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = AppPaths {
+            config: root.join("config"),
+            data: root.join("data"),
+            local_data: root.join("data"),
+        };
+        let models = paths.data.join("models");
+        std::fs::create_dir_all(&models).expect("models dir");
+        std::fs::write(models.join("Tiny Model.gguf"), gguf(1, 64)).expect("tiny");
+        // Its KV cache alone needs about 128 GB even at the smallest context
+        std::fs::write(models.join("huge.gguf"), gguf(1000, 65536)).expect("huge");
+        let engine = Self::engine(&paths);
+        engine
+            .set_backend_path(Some(FAKE_SERVER.into()))
+            .await
+            .expect("fake backend");
+        Self {
+            root,
+            engine: Arc::new(engine),
+        }
+    }
+
+    fn engine(paths: &AppPaths) -> Engine {
+        Engine::new(paths, Arc::new(|_| {}), tokio::runtime::Handle::current()).expect("engine")
+    }
+
+    fn paths(&self) -> AppPaths {
+        AppPaths {
+            config: self.root.join("config"),
+            data: self.root.join("data"),
+            local_data: self.root.join("data"),
+        }
+    }
+
+    async fn serve(&self, api_key: Option<&str>) -> LocalServer {
+        let config = ServerConfig {
+            port: 0,
+            api_key: api_key.map(str::to_owned),
+            ..ServerConfig::default()
+        };
+        LocalServer::start(Arc::clone(&self.engine), config)
+            .await
+            .expect("server")
+    }
+
+    async fn finish(self, server: LocalServer) {
+        server.stop().await;
+        self.engine.shutdown().await;
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn url(server: &LocalServer, path: &str) -> String {
+    format!("http://{}{path}", server.addr())
+}
+
+async fn json_of(response: reqwest::Response) -> (StatusCode, Value) {
+    let status = response.status();
+    (status, response.json().await.expect("json body"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn requires_the_api_key_when_one_is_set() {
+    let setup = Setup::new("auth").await;
+    let server = setup.serve(Some(KEY)).await;
+    let client = reqwest::Client::new();
+
+    let (status, body) = json_of(
+        client
+            .get(url(&server, "/v1/models"))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "invalid_api_key");
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+
+    let wrong = client
+        .get(url(&server, "/v1/models"))
+        .bearer_auth("other")
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+
+    let (status, body) = json_of(
+        client
+            .get(url(&server, "/v1/models"))
+            .bearer_auth(KEY)
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["object"], "list");
+    let ids: Vec<&str> = body["data"]
+        .as_array()
+        .expect("data")
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    // Sorted by file name, where uppercase comes first
+    assert_eq!(ids, ["tiny-model", "huge"]);
+    setup.finish(server).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refuses_network_addresses_without_a_key() {
+    let setup = Setup::new("bind").await;
+    let exposed = |api_key: Option<&str>| ServerConfig {
+        host: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        port: 0,
+        api_key: api_key.map(str::to_owned),
+        cors_origins: vec![],
+    };
+    for key in [None, Some(""), Some("  ")] {
+        let result = LocalServer::start(Arc::clone(&setup.engine), exposed(key)).await;
+        assert!(matches!(result, Err(ServerError::ApiKeyRequired(_))));
+    }
+    let server = LocalServer::start(Arc::clone(&setup.engine), exposed(Some(KEY)))
+        .await
+        .expect("allowed with a key");
+    setup.finish(server).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn loads_the_model_and_passes_streams_through() {
+    let setup = Setup::new("chat").await;
+    let server = setup.serve(None).await;
+    let client = reqwest::Client::new();
+    let chat = |stream: bool| {
+        client
+            .post(url(&server, "/v1/chat/completions"))
+            .json(&json!({
+                "model": "tiny-model",
+                "messages": [{ "role": "user", "content": "Hi" }],
+                "stream": stream,
+            }))
+    };
+
+    let response = chat(true).send().await.expect("send");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()["content-type"].to_str().ok(),
+        Some("text/event-stream")
+    );
+    let text = response.text().await.expect("body");
+    assert!(text.starts_with("data: {"), "{text}");
+    assert!(text.contains("\"content\":\" world\""), "{text}");
+    assert!(text.trim_end().ends_with("data: [DONE]"), "{text}");
+
+    let (status, body) = json_of(chat(false).send().await.expect("send")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["choices"][0]["message"]["content"], "Hello world");
+    assert_eq!(body["model"], "tiny-model");
+
+    let (_, status) = json_of(
+        client
+            .get(url(&server, "/v1/runtime/status"))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status["state"], "ready");
+    assert_eq!(status["model"]["id"], "tiny-model");
+    assert_eq!(status["plan"]["status"], "comfortable");
+    assert_eq!(status["backend"]["path"], FAKE_SERVER);
+
+    let (_, status) = json_of(
+        client
+            .post(url(&server, "/v1/runtime/unload"))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status["state"], "stopped");
+    assert!(status["model"].is_null());
+    setup.finish(server).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reports_unknown_models_and_endpoints() {
+    let setup = Setup::new("unknown").await;
+    let server = setup.serve(None).await;
+    let client = reqwest::Client::new();
+
+    let (status, body) = json_of(
+        client
+            .post(url(&server, "/v1/chat/completions"))
+            .json(&json!({ "model": "missing", "messages": [] }))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "model_not_found");
+
+    let (status, body) = json_of(
+        client
+            .post(url(&server, "/v1/chat/completions"))
+            .json(&json!({ "messages": [] }))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "missing_model");
+
+    let (status, body) = json_of(
+        client
+            .get(url(&server, "/v1/runtime/plan?model=missing"))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "model_not_found");
+
+    let (status, _) = json_of(
+        client
+            .get(url(&server, "/v2/nothing"))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(setup.engine.status().await.model.is_none());
+    setup.finish(server).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refuses_models_that_do_not_fit() {
+    let setup = Setup::new("fit").await;
+    let server = setup.serve(None).await;
+    let client = reqwest::Client::new();
+
+    let (status, body) = json_of(
+        client
+            .get(url(&server, "/v1/runtime/plan?model=huge"))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["plan"]["status"], "doesNotFit");
+
+    for response in [
+        client
+            .post(url(&server, "/v1/runtime/load"))
+            .json(&json!({ "model": "huge" })),
+        client
+            .post(url(&server, "/v1/chat/completions"))
+            .json(&json!({ "model": "huge", "messages": [] })),
+    ] {
+        let (status, body) = json_of(response.send().await.expect("send")).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["error"]["code"], "model_does_not_fit");
+        assert!(
+            !body["error"]["plan"]["reasons"]
+                .as_array()
+                .expect("reasons")
+                .is_empty()
+        );
+    }
+    assert!(setup.engine.status().await.model.is_none());
+    setup.finish(server).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_one_process_manages_llama_server() {
+    let setup = Setup::new("lock").await;
+    let server = setup.serve(None).await;
+
+    // A second engine on the same data dir stands in for another process
+    let other = Arc::new(Setup::engine(&setup.paths()));
+    let result = LocalServer::start(
+        Arc::clone(&other),
+        ServerConfig {
+            port: 0,
+            ..ServerConfig::default()
+        },
+    )
+    .await;
+    let error = result.err().expect("locked");
+    assert_eq!(error.kind(), "locked");
+    assert!(
+        error.to_string().contains("managed by another process"),
+        "{error}"
+    );
+    let model = Path::new(&setup.root).join("data/models/Tiny Model.gguf");
+    assert_eq!(
+        other.start(&model, 512).await.err().map(|e| e.kind()),
+        Some("locked")
+    );
+
+    setup.finish(server).await;
+    let server = LocalServer::start(
+        Arc::clone(&other),
+        ServerConfig {
+            port: 0,
+            ..ServerConfig::default()
+        },
+    )
+    .await
+    .expect("free after the first one stopped");
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn allows_only_configured_origins() {
+    let setup = Setup::new("cors").await;
+    let client = reqwest::Client::new();
+    let preflight = |server: &LocalServer, origin: &str| {
+        client
+            .request(reqwest::Method::OPTIONS, url(server, "/v1/models"))
+            .header("Origin", origin)
+            .header("Access-Control-Request-Method", "GET")
+            .send()
+    };
+    let allowed = |response: &reqwest::Response| {
+        response
+            .headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+
+    let server = setup.serve(None).await;
+    let response = preflight(&server, "http://localhost:3000")
+        .await
+        .expect("send");
+    assert_eq!(allowed(&response), None);
+    server.stop().await;
+
+    let config = ServerConfig {
+        port: 0,
+        api_key: Some(KEY.into()),
+        cors_origins: vec!["http://localhost:3000/".into()],
+        ..ServerConfig::default()
+    };
+    let server = LocalServer::start(Arc::clone(&setup.engine), config)
+        .await
+        .expect("server");
+    // Preflight requests carry no credentials, so they pass before the key check
+    let response = preflight(&server, "http://localhost:3000")
+        .await
+        .expect("send");
+    assert_eq!(allowed(&response).as_deref(), Some("http://localhost:3000"));
+    let response = preflight(&server, "http://evil.example")
+        .await
+        .expect("send");
+    assert_eq!(allowed(&response), None);
+    setup.finish(server).await;
+}
