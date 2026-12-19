@@ -18,6 +18,8 @@ pub struct RuntimeSettings {
     pub llama_server_path: Option<PathBuf>,
     pub health_timeout_secs: u64,
     pub local_api: LocalApiConfig,
+    // The token itself lives in the OS keyring
+    pub has_hf_token: bool,
 }
 
 pub const DEFAULT_API_PORT: u16 = 8765;
@@ -61,6 +63,7 @@ impl Default for RuntimeSettings {
             llama_server_path: None,
             health_timeout_secs: DEFAULT_HEALTH_TIMEOUT_SECS,
             local_api: LocalApiConfig::default(),
+            has_hf_token: false,
         }
     }
 }
@@ -156,6 +159,27 @@ impl SettingsState {
             settings.local_api.legacy_api_key = None;
             settings.local_api.has_api_key = true;
         })
+    }
+
+    pub fn hf_token(&self, secrets: &dyn SecretStore) -> Result<Option<String>, RuntimeError> {
+        if !self.current()?.has_hf_token {
+            return Ok(None);
+        }
+        secrets.get().map_err(RuntimeError::Keyring)
+    }
+
+    // An empty token removes it
+    pub fn set_hf_token(
+        &self,
+        token: Option<String>,
+        secrets: &dyn SecretStore,
+    ) -> Result<(), RuntimeError> {
+        let token = token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
+        match &token {
+            Some(token) => secrets.set(token).map_err(RuntimeError::Keyring)?,
+            None => secrets.delete().map_err(RuntimeError::Keyring)?,
+        }
+        self.update(|settings| settings.has_hf_token = token.is_some())
     }
 
     fn update(&self, change: impl FnOnce(&mut RuntimeSettings)) -> Result<(), RuntimeError> {
@@ -315,6 +339,32 @@ mod tests {
         state.set_local_api(settings, &store).expect("clear");
         assert_eq!(store.secret(), None);
         assert_eq!(state.local_api(&store).expect("read").api_key, None);
+        fs::remove_dir_all(dir).expect("clean");
+    }
+
+    #[test]
+    fn keeps_the_hf_token_out_of_the_file() {
+        let (state, dir) = state("hf-token", "{}");
+        let store = MemoryStore::default();
+        assert_eq!(state.hf_token(&store).expect("read"), None);
+        state
+            .set_hf_token(Some(" hf_secret ".into()), &store)
+            .expect("save");
+        assert!(!file(&dir).contains("hf_secret"));
+        assert!(file(&dir).contains("\"hasHfToken\": true"));
+        assert_eq!(
+            state.hf_token(&store).expect("read").as_deref(),
+            Some("hf_secret")
+        );
+        state.set_hf_token(None, &store).expect("clear");
+        assert_eq!(store.secret(), None);
+        assert_eq!(state.hf_token(&store).expect("read"), None);
+        assert!(
+            state
+                .set_hf_token(Some("x".into()), &MemoryStore::broken())
+                .is_err()
+        );
+        assert!(!state.current().expect("settings").has_hf_token);
         fs::remove_dir_all(dir).expect("clean");
     }
 

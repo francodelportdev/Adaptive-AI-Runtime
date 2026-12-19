@@ -4,7 +4,8 @@ use super::RecommendError;
 use super::ggml::tensor_bytes;
 
 // Everything the planner needs to know about a model's memory use
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ModelProfile {
     pub layer_bytes: Vec<u64>,
     pub non_layer_bytes: u64,

@@ -11,6 +11,7 @@ const STATE_EVENT: &str = "runtime-state";
 const LOG_EVENT: &str = "runtime-log";
 const INSTALL_EVENT: &str = "backend-install";
 const BENCHMARK_EVENT: &str = "benchmark-progress";
+const DOWNLOAD_EVENT: &str = "hf-download";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -91,6 +92,7 @@ fn forward_events(app: AppHandle) -> EventHandler {
             Event::RuntimeLog(line) => app.emit(LOG_EVENT, line),
             Event::InstallProgress(progress) => app.emit(INSTALL_EVENT, progress),
             Event::BenchmarkProgress(progress) => app.emit(BENCHMARK_EVENT, progress),
+            Event::DownloadProgress(progress) => app.emit(DOWNLOAD_EVENT, progress),
         };
     })
 }

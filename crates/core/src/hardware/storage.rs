@@ -171,6 +171,17 @@ fn group_by_device(entries: impl IntoIterator<Item = MountEntry>) -> Vec<DiskInf
     groups
 }
 
+// Free space on the disk that holds `path`, which must exist; None when it cannot be told
+pub fn free_space(path: &std::path::Path) -> Option<u64> {
+    let path = path.canonicalize().ok()?;
+    let disks = Disks::new_with_refreshed_list().ok()?;
+    disks
+        .iter()
+        .filter(|disk| path.starts_with(disk.mount_point()))
+        .max_by_key(|disk| disk.mount_point().as_os_str().len())
+        .map(|disk| disk.available_space())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

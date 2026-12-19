@@ -16,7 +16,7 @@ use crate::benchmark::{BackendKey, MachineKey, ModelKey, TuningKey, TuningStore}
 use crate::hardware::HardwareInfo;
 use crate::model::{self, ModelError};
 
-pub use budget::{MeasuredThreads, MemoryBudget};
+pub use budget::{GpuBudget, MeasuredThreads, MemoryBudget};
 pub use plan::{Plan, PlanStatus, plan_for_context, recommend};
 pub use profile::ModelProfile;
 
@@ -125,6 +125,17 @@ pub fn build_plan(
     Ok(match context {
         Some(context) => plan_for_context(&profile, &budget, context),
         None => recommend(&profile, &budget),
+    })
+}
+
+// What this machine can give a model now, for models that are not on disk yet
+pub fn current_budget(backend: PlanBackend) -> Result<MemoryBudget, RecommendError> {
+    let hardware = HardwareInfo::collect();
+    let budget = MemoryBudget::from_hardware(&hardware)?;
+    Ok(if backend.supports_gpu {
+        budget
+    } else {
+        budget.for_cpu_only_backend(backends::suggested_gpu_variant(&hardware.gpus))
     })
 }
 
