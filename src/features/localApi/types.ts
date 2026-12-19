@@ -12,6 +12,7 @@ export const LOCAL_API_ERROR_KINDS = [
   "locked",
   "runtime",
   "settings",
+  "keyring",
 ] as const;
 export type LocalApiErrorKind = (typeof LOCAL_API_ERROR_KINDS)[number];
 

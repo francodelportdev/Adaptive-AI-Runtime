@@ -29,6 +29,8 @@ pub enum RuntimeError {
         "llama-server is managed by another process ({0}); close it or stop its local API first"
     )]
     Locked(String),
+    #[error("the system keyring is unavailable: {0}")]
+    Keyring(String),
     #[error("no model is running")]
     NotRunning,
     #[error("request to llama-server failed: {0}")]
@@ -59,6 +61,7 @@ impl RuntimeError {
             Self::HealthTimeout(_) => "healthTimeout",
             Self::BenchmarkRunning => "benchmarkRunning",
             Self::Locked(_) => "locked",
+            Self::Keyring(_) => "keyring",
             Self::NotRunning => "notRunning",
             Self::Http(_) => "http",
             Self::Settings(_) => "settings",

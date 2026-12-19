@@ -19,6 +19,10 @@ ADAPTIVE_RUNTIME_API_KEY=secret adaptive-runtime serve --host 0.0.0.0
 ```
 
 Or in the app: **Settings → Local API**. The app always listens on 127.0.0.1.
+The app keeps its API key in the system keyring (Secret Service on Linux, Credential Manager on
+Windows, Keychain on macOS), never in `settings.json`. A key written there by an earlier version is
+moved into the keyring when the app starts. Without a working keyring the app refuses to store a
+key and keeps the API off rather than running it unprotected.
 
 Only one process manages llama-server at a time. While the app's API is on, or the app has a
 model loaded, `serve` fails with a message naming the other process, and the other way round.

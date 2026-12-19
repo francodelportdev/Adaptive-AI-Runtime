@@ -24,7 +24,11 @@ impl From<ServerError> for LocalApiError {
 impl From<RuntimeError> for LocalApiError {
     fn from(error: RuntimeError) -> Self {
         Self {
-            kind: "settings",
+            kind: if matches!(error, RuntimeError::Keyring(_)) {
+                "keyring"
+            } else {
+                "settings"
+            },
             message: error.to_string(),
         }
     }
@@ -65,7 +69,7 @@ impl LocalApi {
     pub async fn status(&self) -> Result<LocalApiStatus, LocalApiError> {
         let running = self.running.lock().await;
         Ok(LocalApiStatus {
-            settings: self.engine.local_api_settings()?,
+            settings: self.engine.local_api_settings().await?,
             base_url: running.server.as_ref().map(LocalServer::base_url),
             error: running.error.clone(),
         })
@@ -73,7 +77,7 @@ impl LocalApi {
 
     // Saves the settings, then restarts the server so they take effect
     pub async fn apply(&self, settings: LocalApiSettings) -> Result<LocalApiStatus, LocalApiError> {
-        self.engine.set_local_api_settings(settings)?;
+        self.engine.set_local_api_settings(settings).await?;
         self.restart().await;
         self.status().await
     }
@@ -84,7 +88,12 @@ impl LocalApi {
             server.stop().await;
         }
         running.error = None;
-        let settings = match self.engine.local_api_settings() {
+        // A key that cannot reach the keyring must not leave the API running without it
+        if let Err(error) = self.engine.migrate_api_key().await {
+            running.error = Some(error.into());
+            return;
+        }
+        let settings = match self.engine.local_api_settings().await {
             Ok(settings) => settings,
             Err(error) => {
                 running.error = Some(error.into());

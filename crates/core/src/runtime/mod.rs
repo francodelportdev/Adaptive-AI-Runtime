@@ -5,6 +5,7 @@ mod locator;
 mod lock;
 mod logs;
 mod manager;
+mod secrets;
 mod settings;
 mod spawn;
 mod sse;
@@ -19,5 +20,6 @@ pub use locator::{
 pub use lock::ProcessLock;
 pub use logs::LogLine;
 pub use manager::{LoadedModel, RuntimeManager, RuntimeState, RuntimeStatus};
-pub use settings::{LocalApiSettings, RuntimeSettings, SettingsState};
+pub use secrets::{Keyring, SecretStore};
+pub use settings::{LocalApiConfig, LocalApiSettings, RuntimeSettings, SettingsState};
 pub(crate) use spawn::Spawner;

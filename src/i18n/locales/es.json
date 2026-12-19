@@ -439,7 +439,7 @@
     "apiKey": "Clave de API",
     "noKey": "Sin clave",
     "generate": "Generar",
-    "keyHint": "Opcional en este equipo. Si la defines, las aplicaciones deben enviarla como \"Authorization: Bearer <clave>\".",
+    "keyHint": "Opcional en este equipo. Si la defines, las aplicaciones deben enviarla como \"Authorization: Bearer <clave>\". Se guarda en el llavero del sistema.",
     "turnOn": "Activar",
     "turnOff": "Desactivar",
     "save": "Guardar",
@@ -452,7 +452,8 @@
       "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero.",
       "runtime": "La API no pudo iniciarse.",
       "settings": "No se pudieron guardar los ajustes.",
-      "unknown": "Algo salió mal."
+      "unknown": "Algo salió mal.",
+      "keyring": "El llavero del sistema no está disponible, así que no se puede guardar ni leer la clave de API. Desbloquea o configura el llavero (en Linux, un Secret Service como GNOME Keyring o KWallet) y vuelve a intentarlo. Mientras tanto la API queda apagada y ninguna clave se escribe en texto plano."
     }
   }
 }

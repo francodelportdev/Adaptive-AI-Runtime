@@ -439,7 +439,7 @@
     "apiKey": "API key",
     "noKey": "No key",
     "generate": "Generate",
-    "keyHint": "Optional on this computer. When set, apps must send it as \"Authorization: Bearer <key>\".",
+    "keyHint": "Optional on this computer. When set, apps must send it as \"Authorization: Bearer <key>\". It is kept in the system keyring.",
     "turnOn": "Turn on",
     "turnOff": "Turn off",
     "save": "Save",
@@ -452,7 +452,8 @@
       "locked": "Another process, such as the command line server, is managing models. Stop it first.",
       "runtime": "The API could not start.",
       "settings": "The settings could not be saved.",
-      "unknown": "Something went wrong."
+      "unknown": "Something went wrong.",
+      "keyring": "The system keyring is unavailable, so the API key cannot be stored or read. Unlock or set up the keyring (on Linux, a Secret Service such as GNOME Keyring or KWallet) and try again. Until then the API stays off, and no key is written in plain text."
     }
   }
 }

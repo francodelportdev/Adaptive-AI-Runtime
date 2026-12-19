@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::watch;
+use tokio::task::spawn_blocking;
 
 use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
 use crate::benchmark::{
@@ -17,14 +19,15 @@ use crate::recommender::{
     Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, tuning_key,
 };
 use crate::runtime::{
-    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, LOCALHOST, LaunchConfig,
-    LocalApiSettings, LogLine, ProcessLock, RuntimeError, RuntimeManager, RuntimeStatus,
-    SettingsState, locate, stream_chat, unmanaged_path,
+    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, Keyring, LOCALHOST,
+    LaunchConfig, LocalApiSettings, LogLine, ProcessLock, RuntimeError, RuntimeManager,
+    RuntimeStatus, SecretStore, SettingsState, locate, stream_chat, unmanaged_path,
 };
 
 // Everything a frontend needs. Async methods must run inside a tokio runtime
 pub struct Engine {
-    settings: SettingsState,
+    settings: Arc<SettingsState>,
+    secrets: Arc<dyn SecretStore>,
     backends: BackendsState,
     runtime: RuntimeManager,
     profiles: ProfileCache,
@@ -44,7 +47,8 @@ impl Engine {
         tokio: tokio::runtime::Handle,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {
-            settings: SettingsState::load(paths),
+            settings: Arc::new(SettingsState::load(paths)),
+            secrets: Arc::new(Keyring),
             backends: BackendsState::load(paths, events.clone())?,
             runtime: RuntimeManager::new(events.clone(), tokio)?,
             profiles: ProfileCache::default(),
@@ -366,12 +370,27 @@ impl Engine {
         self.library.remove(id)
     }
 
-    pub fn local_api_settings(&self) -> Result<LocalApiSettings, RuntimeError> {
-        Ok(self.settings.current()?.local_api)
+    // The keyring may block on D-Bus or a system prompt, so it is used off the async threads
+    pub async fn local_api_settings(&self) -> Result<LocalApiSettings, RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.secrets);
+        with_keyring(move || settings.local_api(secrets.as_ref())).await
     }
 
-    pub fn set_local_api_settings(&self, local_api: LocalApiSettings) -> Result<(), RuntimeError> {
-        self.settings.set_local_api(local_api)
+    pub async fn set_local_api_settings(
+        &self,
+        local_api: LocalApiSettings,
+    ) -> Result<(), RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.secrets);
+        with_keyring(move || settings.set_local_api(local_api, secrets.as_ref())).await
+    }
+
+    // Moves an API key that older versions kept in settings.json into the keyring
+    pub async fn migrate_api_key(&self) -> Result<(), RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.secrets);
+        with_keyring(move || settings.migrate_api_key(secrets.as_ref())).await
     }
 
     pub async fn status(&self) -> RuntimeStatus {
@@ -423,6 +442,21 @@ impl Engine {
             return Err(BackendError::InUse);
         }
         self.backends.uninstall(id, &self.runtime).await
+    }
+}
+
+// Long enough to type a password into an unlock prompt, short enough to not hang forever
+const KEYRING_TIMEOUT: Duration = Duration::from_secs(120);
+
+async fn with_keyring<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, RuntimeError> + Send + 'static,
+) -> Result<T, RuntimeError> {
+    match tokio::time::timeout(KEYRING_TIMEOUT, spawn_blocking(task)).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => Err(RuntimeError::Io(std::io::Error::other(error))),
+        Err(_) => Err(RuntimeError::Keyring(
+            "the keyring did not answer; it may be waiting to be unlocked".into(),
+        )),
     }
 }
 
