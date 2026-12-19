@@ -10,7 +10,7 @@ use crate::runtime::RuntimeError;
 pub enum HfError {
     #[error("Hugging Face is limiting requests; try again in {retry_after_secs:?} seconds")]
     RateLimited { retry_after_secs: Option<u64> },
-    #[error("{repo} is gated: accept its license on Hugging Face and add a token with access")]
+    #[error("{repo} is gated: accept its license at {url} and use a token with access")]
     Gated { repo: String, url: String },
     #[error("{0} was not found on Hugging Face, or it is private")]
     NotFound(String),
