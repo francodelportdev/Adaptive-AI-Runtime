@@ -17,10 +17,12 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 adaptive-runtime-core.workspace = true
+adaptive-runtime-server.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -266,7 +266,8 @@
       "settings": "No se pudieron guardar los ajustes.",
       "io": "No se pudo iniciar llama-server.",
       "unknown": "Algo salió mal.",
-      "benchmarkRunning": "Hay una medición en curso. Espera a que termine o cancélala."
+      "benchmarkRunning": "Hay una medición en curso. Espera a que termine o cancélala.",
+      "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero."
     },
     "card": {
       "title": "Runtime",
@@ -418,6 +419,40 @@
       "io": "No se pudo leer o escribir un archivo.",
       "unknown": "Algo salió mal.",
       "timedOut": "La medición tardó demasiado. Este backend es muy lento o no funciona bien en este equipo."
+    }
+  },
+  "localApi": {
+    "title": "API local",
+    "loading": "Cargando…",
+    "hint": "Permite que otras aplicaciones de este equipo usen tus modelos con una API compatible con OpenAI. Solo escucha en 127.0.0.1.",
+    "status": {
+      "running": "En marcha",
+      "failed": "No está en marcha",
+      "off": "Apagada"
+    },
+    "baseUrl": "URL base",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar",
+    "port": "Puerto",
+    "invalidPort": "Usa un puerto entre {{min}} y {{max}}.",
+    "apiKey": "Clave de API",
+    "noKey": "Sin clave",
+    "generate": "Generar",
+    "keyHint": "Opcional en este equipo. Si la defines, las aplicaciones deben enviarla como \"Authorization: Bearer <clave>\".",
+    "turnOn": "Activar",
+    "turnOff": "Desactivar",
+    "save": "Guardar",
+    "saveAndRestart": "Guardar y reiniciar",
+    "errors": {
+      "apiKeyRequired": "Se necesita una clave de API para esta dirección.",
+      "invalidOrigin": "Un origen permitido no es válido.",
+      "portInUse": "Otro programa usa ese puerto. Elige otro.",
+      "bind": "La API no pudo escuchar en ese puerto.",
+      "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero.",
+      "runtime": "La API no pudo iniciarse.",
+      "settings": "No se pudieron guardar los ajustes.",
+      "unknown": "Algo salió mal."
     }
   }
 }

@@ -7,12 +7,14 @@ name = "adaptive-ai-runtime"
 version = "0.1.0"
 dependencies = [
  "adaptive-runtime-core",
+ "adaptive-runtime-server",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tokio",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ export const RUNTIME_ERROR_KINDS = [
   "exitedUnexpectedly",
   "healthTimeout",
   "benchmarkRunning",
+  "locked",
   "notRunning",
   "http",
   "settings",
