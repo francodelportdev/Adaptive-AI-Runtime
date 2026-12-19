@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::io::{self, Write};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -8,6 +9,7 @@ use adaptive_runtime_core::benchmark::ThreadBenchmark;
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::recommender::Plan;
 use adaptive_runtime_core::{AppPaths, Engine, Event};
+use adaptive_runtime_server::{DEFAULT_HOST, DEFAULT_PORT, LocalServer, ServerConfig};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use tokio::runtime::Runtime;
@@ -38,6 +40,33 @@ enum Command {
         #[arg(long, value_name = "N,N", value_delimiter = ',')]
         threads: Option<Vec<usize>>,
     },
+    /// Serve the local HTTP API (OpenAI-compatible chat plus runtime endpoints) until Ctrl+C
+    Serve {
+        #[arg(long, default_value_t = DEFAULT_HOST)]
+        host: IpAddr,
+        #[arg(long, default_value_t = DEFAULT_PORT)]
+        port: u16,
+        /// Required for any address other than loopback; prefer the environment variable,
+        /// which other users cannot see in the process list
+        #[arg(long, env = "ADAPTIVE_RUNTIME_API_KEY", hide_env_values = true)]
+        api_key: Option<String>,
+        /// Browser origin allowed to call the API; repeat for several
+        #[arg(long = "cors-origin", value_name = "ORIGIN")]
+        cors_origins: Vec<String>,
+    },
+    /// Manage the models the local API can serve
+    Models {
+        #[command(subcommand)]
+        command: ModelsCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ModelsCommand {
+    /// Print the models in the app's models folder and the registered files as JSON
+    List,
+    /// Register a GGUF file stored elsewhere, without copying it
+    Add { path: PathBuf },
 }
 
 fn main() -> ExitCode {
@@ -55,6 +84,24 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
         Command::Hardware => print_json(&HardwareInfo::collect()),
         Command::Plan { model, context } => print_json(&plan(&model, context)?),
         Command::Bench { model, threads } => print_json(&bench(&model, threads)?),
+        Command::Serve {
+            host,
+            port,
+            api_key,
+            cors_origins,
+        } => serve(ServerConfig {
+            host,
+            port,
+            api_key,
+            cors_origins,
+        }),
+        Command::Models { command } => {
+            let (_tokio, engine) = engine()?;
+            match command {
+                ModelsCommand::List => print_json(&engine.models()),
+                ModelsCommand::Add { path } => print_json(&engine.add_model(&path)?),
+            }
+        }
     }
 }
 
@@ -73,6 +120,20 @@ fn print_progress(event: Event<'_>) {
     if let Event::BenchmarkProgress(progress) = event {
         eprintln!("run {} of {}", progress.completed + 1, progress.total);
     }
+}
+
+fn serve(config: ServerConfig) -> Result<(), Box<dyn Error>> {
+    let (tokio, engine) = engine()?;
+    let engine = Arc::new(engine);
+    tokio.block_on(async {
+        let server = LocalServer::start(Arc::clone(&engine), config).await?;
+        eprintln!("Local API listening on {}", server.base_url());
+        eprintln!("Press Ctrl+C to stop");
+        let stopped = tokio::signal::ctrl_c().await;
+        server.stop().await;
+        engine.shutdown().await;
+        stopped.map_err(Box::<dyn Error>::from)
+    })
 }
 
 fn bench(model: &Path, threads: Option<Vec<usize>>) -> Result<ThreadBenchmark, Box<dyn Error>> {
@@ -125,6 +186,20 @@ mod tests {
         assert!(matches!(
             parse(&["bench", "m.gguf", "--threads", "2,4"]),
             Ok(Command::Bench { threads: Some(threads), .. }) if threads == [2, 4]
+        ));
+        assert!(matches!(
+            parse(&["serve", "--port", "9000", "--cors-origin", "http://a", "--cors-origin", "http://b"]),
+            Ok(Command::Serve { port: 9000, cors_origins, .. }) if cors_origins.len() == 2
+        ));
+        assert!(matches!(
+            parse(&["serve"]),
+            Ok(Command::Serve { port: DEFAULT_PORT, host, .. }) if host.is_loopback()
+        ));
+        assert!(matches!(
+            parse(&["models", "add", "m.gguf"]),
+            Ok(Command::Models {
+                command: ModelsCommand::Add { .. }
+            })
         ));
         assert!(matches!(
             parse(&["bench", "m.gguf"]),
