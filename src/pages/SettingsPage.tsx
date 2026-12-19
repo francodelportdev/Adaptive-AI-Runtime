@@ -3,6 +3,7 @@ import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
 import { BackendsSettings } from "../features/backends/components/BackendsSettings";
 import { OtherVariants } from "../features/backends/components/OtherVariants";
+import { HfTokenSettings } from "../features/hf/components/HfTokenSettings";
 import { LocalApiSettings } from "../features/localApi/LocalApiSettings";
 import { LanguageSelector } from "../features/settings/LanguageSelector";
 import { LlamaServerSettings } from "../features/settings/LlamaServerSettings";
@@ -21,6 +22,7 @@ export function SettingsPage() {
           </div>
           <div className="flex min-w-0 flex-col gap-4">
             <OtherVariants />
+            <HfTokenSettings />
             <LanguageSelector />
             <LlamaServerSettings />
           </div>

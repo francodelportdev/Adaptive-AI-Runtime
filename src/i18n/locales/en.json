@@ -150,7 +150,19 @@
     "layers_one": "{{count}} layer",
     "layers_other": "{{count}} layers",
     "contextMax": "{{value}} ctx max",
-    "quantizationInferred": "Quantization inferred from tensor types"
+    "quantizationInferred": "Quantization inferred from tensor types",
+    "tabs": {
+      "label": "Model views",
+      "library": "Library",
+      "discover": "Discover"
+    },
+    "library": "Library",
+    "pick": "Pick a model from the library, or open a .gguf file.",
+    "source": {
+      "library": "Models folder",
+      "external": "Registered file"
+    },
+    "missing": "File missing"
   },
   "recommendation": {
     "title": "Run plan",
@@ -454,6 +466,127 @@
       "settings": "The settings could not be saved.",
       "unknown": "Something went wrong.",
       "keyring": "The system keyring is unavailable, so the API key cannot be stored or read. Unlock or set up the keyring (on Linux, a Secret Service such as GNOME Keyring or KWallet) and try again. Until then the API stays off, and no key is written in plain text."
+    }
+  },
+  "hf": {
+    "search": {
+      "title": "Hugging Face",
+      "label": "Search models",
+      "placeholder": "e.g. Qwen3 4B",
+      "submit": "Search",
+      "hint": "Text-generation GGUF models, most downloaded first.",
+      "searching": "Searching…",
+      "none": "No GGUF models found.",
+      "results": "Search results"
+    },
+    "downloads": "{{value}} downloads",
+    "noLicense": "No license",
+    "gate": {
+      "auto": "Gated",
+      "manual": "Gated · reviewed"
+    },
+    "detail": "Model details",
+    "empty": "Search Hugging Face and pick a repo to see which quantization runs best here.",
+    "analyzing": "Reading the header of each quantization…",
+    "headerOnly": "Plans come from each file's header, read with small range requests; nothing else is downloaded until you choose a file.",
+    "openRepo": "Open on Hugging Face",
+    "openLicense": "Review the license on Hugging Face",
+    "gatedHelp": "Accept the license on the model's page with your account, then add a Hugging Face token with read access in Settings.",
+    "recommendation": "Recommended: {{quant}}, the highest-quality file that runs here ({{status}}).",
+    "nothingFits": "No quantization of this model runs well on this computer.",
+    "noQuants": "This repo has no complete GGUF text model.",
+    "recommended": "Recommended",
+    "parts_one": "{{count}} file",
+    "parts_other": "{{count}} files",
+    "context": "{{value}} ctx",
+    "planFailed": "Could not read the header",
+    "planUnavailable": "No plan",
+    "inLibrary": "In library",
+    "download": "Download",
+    "resume": "Resume",
+    "pause": "Pause",
+    "discard": "Discard",
+    "dismiss": "Dismiss",
+    "paused": "Paused",
+    "downloadsTitle": "Downloads",
+    "downloaded": "{{id}} is ready in the library.",
+    "showInLibrary": "Show in library",
+    "table": {
+      "quant": "Quantization",
+      "size": "Size",
+      "quality": "Quality",
+      "plan": "On this computer",
+      "actions": "Actions"
+    },
+    "progress": {
+      "checking": "Checking disk space",
+      "downloading": "Downloading",
+      "verifying": "Verifying SHA-256",
+      "done": "Done",
+      "bytes": "{{received}} of {{total}}"
+    },
+    "quality": {
+      "original": {
+        "label": "Original",
+        "note": "Unquantized weights; largest file"
+      },
+      "nearOriginal": {
+        "label": "Near original",
+        "note": "8- and 6-bit; very close to the original"
+      },
+      "high": {
+        "label": "High",
+        "note": "5-bit; small loss"
+      },
+      "balanced": {
+        "label": "Balanced",
+        "note": "4-bit; the usual size and quality trade-off"
+      },
+      "low": {
+        "label": "Low",
+        "note": "3-bit; noticeable loss"
+      },
+      "veryLow": {
+        "label": "Very low",
+        "note": "1- and 2-bit; only if nothing larger fits"
+      },
+      "unknown": {
+        "label": "Unknown",
+        "note": "Quantization not recognized"
+      }
+    },
+    "token": {
+      "title": "Hugging Face token",
+      "hint": "Only needed for gated models. It is kept in the system keyring, never in a file, and is sent only to Hugging Face.",
+      "label": "Token",
+      "replace": "Replace the saved token",
+      "save": "Save token",
+      "remove": "Remove token",
+      "saved": "Saved in keyring",
+      "none": "No token",
+      "failed": "The system keyring could not store the token."
+    },
+    "errors": {
+      "rateLimited": "Hugging Face is limiting requests. Try again in {{seconds}} seconds.",
+      "gated": "This model is gated: your account needs access before it can be downloaded.",
+      "notFound": "This model was not found on Hugging Face, or it is private.",
+      "invalidToken": "Hugging Face rejected the saved token. Replace it in Settings.",
+      "http": "Hugging Face returned an error.",
+      "network": "Could not reach Hugging Face. Check the connection and try again.",
+      "invalidResponse": "Hugging Face sent an unexpected answer.",
+      "headerTooLarge": "The model's header is too large to analyze.",
+      "quantNotFound": "That quantization is no longer in the repo.",
+      "diskSpace": "Not enough free disk space for this download.",
+      "checksumMismatch": "The downloaded file does not match its published checksum and was deleted. Try again.",
+      "busy": "Another download is running.",
+      "cancelled": "The download was paused.",
+      "model": "The model's header could not be read.",
+      "plan": "This computer's hardware could not be read.",
+      "library": "The model could not be added to the library.",
+      "keyring": "The system keyring could not be read.",
+      "settings": "The settings could not be read.",
+      "io": "The file could not be written.",
+      "unknown": "Something went wrong."
     }
   }
 }

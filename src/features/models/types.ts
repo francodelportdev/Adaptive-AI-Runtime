@@ -48,3 +48,19 @@ export interface ModelError {
   kind: ModelErrorKind;
   message: string;
 }
+
+export interface ModelOrigin {
+  repo: string;
+  revision: string;
+  quant: string;
+}
+
+export interface ModelEntry {
+  id: string;
+  path: string;
+  source: "library" | "external";
+  sizeBytes: number | null;
+  modifiedUnix: number | null;
+  // Set for models downloaded from Hugging Face
+  origin: ModelOrigin | null;
+}

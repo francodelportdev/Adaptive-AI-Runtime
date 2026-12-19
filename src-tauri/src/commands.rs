@@ -5,6 +5,10 @@ use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::backends::{BackendError, Catalog, Registry};
 use adaptive_runtime_core::benchmark::{BackendComparison, BenchmarkError, ThreadBenchmark};
 use adaptive_runtime_core::hardware::HardwareInfo;
+use adaptive_runtime_core::hf::{
+    DownloadProgress, HfError, PartialDownload, RepoPlans, RepoSummary,
+};
+use adaptive_runtime_core::library::{LibraryError, ModelEntry};
 use adaptive_runtime_core::model::{self, ModelAnalysis, ModelError};
 use adaptive_runtime_core::recommender::{Plan, RecommendError};
 use adaptive_runtime_core::runtime::{
@@ -201,4 +205,77 @@ pub async fn set_local_api(
     settings: LocalApiSettings,
 ) -> Result<LocalApiStatus, LocalApiError> {
     api.apply(settings).await
+}
+
+#[tauri::command]
+pub fn list_models(engine: State<'_, Arc<Engine>>) -> Vec<ModelEntry> {
+    engine.models()
+}
+
+#[tauri::command]
+pub fn remove_model(engine: State<'_, Arc<Engine>>, id: String) -> Result<bool, LibraryError> {
+    engine.remove_model(&id)
+}
+
+#[tauri::command]
+pub async fn hf_search(
+    engine: State<'_, Arc<Engine>>,
+    query: String,
+) -> Result<Vec<RepoSummary>, HfError> {
+    engine.hf_search(&query).await
+}
+
+#[tauri::command]
+pub async fn hf_plans(engine: State<'_, Arc<Engine>>, repo: String) -> Result<RepoPlans, HfError> {
+    engine.hf_plans(&repo).await
+}
+
+// Resolves when the download ends; progress arrives as events
+#[tauri::command]
+pub async fn hf_download(
+    engine: State<'_, Arc<Engine>>,
+    repo: String,
+    quant: String,
+) -> Result<ModelEntry, HfError> {
+    engine.hf_download(&repo, &quant).await
+}
+
+#[tauri::command]
+pub async fn hf_resume(engine: State<'_, Arc<Engine>>, id: String) -> Result<ModelEntry, HfError> {
+    engine.hf_resume(&id).await
+}
+
+#[tauri::command]
+pub fn hf_cancel_download(engine: State<'_, Arc<Engine>>) {
+    engine.hf_cancel_download();
+}
+
+#[tauri::command]
+pub fn hf_active_download(engine: State<'_, Arc<Engine>>) -> Option<DownloadProgress> {
+    engine.hf_active_download()
+}
+
+#[tauri::command]
+pub fn hf_partial_downloads(engine: State<'_, Arc<Engine>>) -> Vec<PartialDownload> {
+    engine.hf_partial_downloads()
+}
+
+#[tauri::command]
+pub fn hf_discard_download(engine: State<'_, Arc<Engine>>, id: String) -> Result<(), HfError> {
+    engine.hf_discard_download(&id)
+}
+
+// Never returns the token itself
+#[tauri::command]
+pub fn get_hf_token_status(engine: State<'_, Arc<Engine>>) -> bool {
+    engine.has_hf_token()
+}
+
+#[tauri::command]
+pub async fn set_hf_token(
+    engine: State<'_, Arc<Engine>>,
+    token: Option<String>,
+) -> Result<bool, RuntimeError> {
+    engine.set_hf_token(token).await?;
+    Ok(engine.has_hf_token())
 }

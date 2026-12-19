@@ -273,7 +273,8 @@ async fn download_file(
         loop {
             let chunk = tokio::select! {
                 chunk = response.chunk() => chunk?,
-                _ = cancel.wait_for(|cancelled| *cancelled) => {
+                // The guard `wait_for` returns must not live across the awaits below
+                () = async { drop(cancel.wait_for(|cancelled| *cancelled).await) } => {
                     output.flush().await?;
                     report(&|p| p.received_bytes += unreported);
                     return Err(HfError::Cancelled);

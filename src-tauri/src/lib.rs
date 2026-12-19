@@ -66,7 +66,19 @@ pub fn run() {
             commands::chat_send,
             commands::cancel_chat,
             commands::get_local_api,
-            commands::set_local_api
+            commands::set_local_api,
+            commands::list_models,
+            commands::remove_model,
+            commands::hf_search,
+            commands::hf_plans,
+            commands::hf_download,
+            commands::hf_resume,
+            commands::hf_cancel_download,
+            commands::hf_active_download,
+            commands::hf_partial_downloads,
+            commands::hf_discard_download,
+            commands::get_hf_token_status,
+            commands::set_hf_token
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
