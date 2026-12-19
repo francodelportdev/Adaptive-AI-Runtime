@@ -23,6 +23,8 @@ pub enum RuntimeError {
     ExitedUnexpectedly(Option<i32>),
     #[error("llama-server did not become ready within {0} seconds")]
     HealthTimeout(u64),
+    #[error("a benchmark is running")]
+    BenchmarkRunning,
     #[error("no model is running")]
     NotRunning,
     #[error("request to llama-server failed: {0}")]
@@ -51,6 +53,7 @@ impl RuntimeError {
             Self::PortInUse => "portInUse",
             Self::ExitedUnexpectedly(_) => "exitedUnexpectedly",
             Self::HealthTimeout(_) => "healthTimeout",
+            Self::BenchmarkRunning => "benchmarkRunning",
             Self::NotRunning => "notRunning",
             Self::Http(_) => "http",
             Self::Settings(_) => "settings",

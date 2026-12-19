@@ -123,6 +123,12 @@
       "title": "Inference profile",
       "cpu": "CPU inference",
       "gpu": "GPU inference"
+    },
+    "power": {
+      "title": "CPU power saving is on",
+      "explanation": "Your system prefers saving energy ({{setting}}), which can make models run much slower. Choose a performance mode in your system settings for full speed; this app never changes it.",
+      "pluggedIn": "The computer is plugged in.",
+      "onBattery": "The computer is running on battery."
     }
   },
   "models": {
@@ -205,7 +211,9 @@
       "swapNotCounted": "Swap ({{swap}}) is not counted as usable memory: running a model from swap or zram is too slow.",
       "threadsFromPhysicalCores": "Uses {{threads}} CPU threads, one per physical core.",
       "threadsUnknown": "The number of physical cores is unknown, so the thread count is left to the runtime.",
-      "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU."
+      "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU.",
+      "threadsMeasured": "Uses {{threads}} CPU threads, the fastest count measured on this computer ({{speed}} tok/s).",
+      "cpuPowerSaving": "The CPU is in a power-saving mode ({{setting}}), which can make replies much slower. Choose a performance mode in your system settings for full speed."
     },
     "errors": {
       "model": "The model file could not be read.",
@@ -240,7 +248,8 @@
       "starting": "Starting…",
       "checkingBackend": "Checking for llama-server…",
       "noBackend": "llama-server was not found. Install a backend in Settings.",
-      "doesNotFit": "This plan does not fit in memory. Choose a smaller context."
+      "doesNotFit": "This plan does not fit in memory. Choose a smaller context.",
+      "benchmarkRunning": "Wait for the measurement to finish."
     },
     "errors": {
       "backendNotFound": "No llama-server found. Install a backend in Settings.",
@@ -256,7 +265,8 @@
       "http": "The request to llama-server failed.",
       "settings": "Settings could not be saved.",
       "io": "llama-server could not be started.",
-      "unknown": "Something went wrong."
+      "unknown": "Something went wrong.",
+      "benchmarkRunning": "A measurement is in progress. Wait for it to finish or cancel it."
     },
     "card": {
       "title": "Runtime",
@@ -364,5 +374,50 @@
       "useManaged": "Use managed backend"
     },
     "activeOverridden": "Selected, not in use"
+  },
+  "benchmark": {
+    "starting": "Starting…",
+    "progress": "Measuring: run {{run}} of {{total}}",
+    "cancel": "Cancel",
+    "stopModelFirst": "Stop the running model to measure speed.",
+    "generation": "Generation",
+    "prompt": "Prompt",
+    "unit": "tok/s",
+    "threads": {
+      "measured": "measured",
+      "estimated": "estimated",
+      "measure": "Measure",
+      "measureAgain": "Measure again",
+      "estimatedHint": "The thread count is a rule of thumb. Measure it to find the fastest one for this model; close heavy apps first.",
+      "measuredHint": "The thread count was measured with this model on this computer."
+    },
+    "backends": {
+      "title": "Backend comparison",
+      "hint": "Choose a model to compare a variant with the backend in use. You decide whether to switch.",
+      "installAndBenchmark": "Install and benchmark",
+      "benchmark": "Benchmark",
+      "unmanaged": "Custom llama-server",
+      "inUse": "In use",
+      "tested": "Tested",
+      "use": "Use {{variant}}",
+      "verdict": {
+        "activeFaster": "{{active}} is faster on this computer. Keep using it.",
+        "candidateFaster": "{{candidate}} is faster on this computer.",
+        "similar": "Both are about equally fast, so there is no need to switch."
+      }
+    },
+    "errors": {
+      "modelLoaded": "Stop the running model before measuring.",
+      "busy": "Another measurement is in progress.",
+      "cancelled": "Measurement cancelled.",
+      "unavailable": "This backend does not include llama-bench, so its speed cannot be measured.",
+      "failed": "The measurement failed.",
+      "invalidThreads": "Invalid thread count.",
+      "plan": "The model could not be planned.",
+      "backend": "No working backend was found. Check Settings.",
+      "io": "A file could not be read or written.",
+      "unknown": "Something went wrong.",
+      "timedOut": "The measurement took too long. This backend is very slow or does not work well on this computer."
+    }
   }
 }

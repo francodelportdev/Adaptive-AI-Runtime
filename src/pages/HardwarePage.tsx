@@ -7,6 +7,7 @@ import { CpuCard } from "../features/hardware/components/CpuCard";
 import { GpuCard } from "../features/hardware/components/GpuCard";
 import { InferenceProfile } from "../features/hardware/components/InferenceProfile";
 import { MemoryCard } from "../features/hardware/components/MemoryCard";
+import { PowerNotice } from "../features/hardware/components/PowerNotice";
 import { StorageCard } from "../features/hardware/components/StorageCard";
 import type { HardwareSection } from "../features/hardware/types";
 import { useFormatters } from "../features/hardware/useFormatters";
@@ -38,6 +39,7 @@ export function HardwarePage() {
         {loading && !data && <p className="text-muted">{t("hardware.loading")}</p>}
         {data && (
           <>
+            <PowerNotice power={data.power} />
             <InferenceProfile hardware={data} />
             <div className="grid flex-1 grid-cols-2 gap-4">
               <CpuCard cpu={data.cpu} error={sectionError("cpu")} />

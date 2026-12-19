@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent};
 const STATE_EVENT: &str = "runtime-state";
 const LOG_EVENT: &str = "runtime-log";
 const INSTALL_EVENT: &str = "backend-install";
+const BENCHMARK_EVENT: &str = "benchmark-progress";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -39,6 +40,9 @@ pub fn run() {
             commands::cancel_backend_install,
             commands::set_active_backend,
             commands::uninstall_backend,
+            commands::benchmark_threads,
+            commands::compare_backend,
+            commands::cancel_benchmark,
             commands::get_backend,
             commands::get_custom_backend_path,
             commands::set_backend_path,
@@ -69,6 +73,7 @@ fn forward_events(app: AppHandle) -> EventHandler {
             Event::RuntimeState(status) => app.emit(STATE_EVENT, status),
             Event::RuntimeLog(line) => app.emit(LOG_EVENT, line),
             Event::InstallProgress(progress) => app.emit(INSTALL_EVENT, progress),
+            Event::BenchmarkProgress(progress) => app.emit(BENCHMARK_EVENT, progress),
         };
     })
 }

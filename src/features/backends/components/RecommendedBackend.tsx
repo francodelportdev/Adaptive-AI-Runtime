@@ -45,7 +45,7 @@ export function RecommendedBackend() {
               )}
             </div>
             {!installed && (
-              <Button primary large disabled={installing !== null} onClick={() => void install(recommended.id)}>
+              <Button primary large disabled={installing !== null} onClick={() => void install(recommended.id, true)}>
                 {t("backends.installRecommended")}
               </Button>
             )}

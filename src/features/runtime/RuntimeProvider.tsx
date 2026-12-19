@@ -16,6 +16,8 @@ export type BackendState =
 
 interface RuntimeContextValue {
   status: RuntimeStatus;
+  // Loading counts too: the process already uses the CPU and memory
+  modelLoaded: boolean;
   logs: LogLine[];
   backend: BackendState;
   // Set in Settings; overrides managed backends even when it does not work
@@ -91,9 +93,10 @@ export function RuntimeProvider({ children }: { children: ReactNode }) {
     setStatus(await invokeCommand("stop_runtime"));
   }, []);
 
+  const modelLoaded = status.state !== "stopped" && status.state !== "error";
   const value = useMemo(
-    () => ({ status, logs, backend, customPath, refreshBackend, setBackendPath, start, stop }),
-    [status, logs, backend, customPath, refreshBackend, setBackendPath, start, stop],
+    () => ({ status, modelLoaded, logs, backend, customPath, refreshBackend, setBackendPath, start, stop }),
+    [status, modelLoaded, logs, backend, customPath, refreshBackend, setBackendPath, start, stop],
   );
   return <RuntimeContext.Provider value={value}>{children}</RuntimeContext.Provider>;
 }

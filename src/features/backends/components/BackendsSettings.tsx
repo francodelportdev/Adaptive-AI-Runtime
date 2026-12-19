@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { BackendComparisonCard } from "../../benchmark/components/BackendComparisonCard";
 import { CurrentBackend } from "../../settings/CurrentBackend";
 import { useBackends } from "../BackendsProvider";
 import { CustomPathNotice } from "./CustomPathNotice";
@@ -17,6 +18,7 @@ export function BackendsSettings() {
       <CurrentBackend />
       <CustomPathNotice />
       <RecommendedBackend />
+      <BackendComparisonCard />
       <InstalledBackends />
     </>
   );

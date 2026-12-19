@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/Button";
 import { PlayIcon } from "../../../components/icons";
+import { useBenchmark } from "../../benchmark/BenchmarkProvider";
 import type { RuntimeErrorInfo } from "../errors";
 import { useRuntime } from "../RuntimeProvider";
 
@@ -17,6 +18,7 @@ interface RunPlanButtonProps {
 export function RunPlanButton({ modelPath, contextSize, planReady, doesNotFit, onStarted }: RunPlanButtonProps) {
   const { t } = useTranslation();
   const { backend, start } = useRuntime();
+  const { running } = useBenchmark();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<RuntimeErrorInfo | null>(null);
 
@@ -25,9 +27,11 @@ export function RunPlanButton({ modelPath, contextSize, planReady, doesNotFit, o
       ? t("runtime.run.checkingBackend")
       : backend.status === "missing"
         ? t("runtime.run.noBackend")
-        : doesNotFit
-          ? t("runtime.run.doesNotFit")
-          : null;
+        : running !== null
+          ? t("runtime.run.benchmarkRunning")
+          : doesNotFit
+            ? t("runtime.run.doesNotFit")
+            : null;
 
   const run = async () => {
     setStarting(true);

@@ -1,6 +1,7 @@
 mod cpu;
 mod gpu;
 mod memory;
+mod power;
 mod storage;
 mod sysfs;
 
@@ -9,6 +10,7 @@ use serde::Serialize;
 pub use cpu::CpuInfo;
 pub use gpu::{CudaSupport, GpuInfo, GpuMemoryType, GpuSource, GpuVendor};
 pub use memory::{MemoryInfo, SwapInfo};
+pub use power::PowerInfo;
 pub use storage::DiskInfo;
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +46,8 @@ pub struct HardwareInfo {
     pub memory: Option<MemoryInfo>,
     pub gpus: Vec<GpuInfo>,
     pub disks: Vec<DiskInfo>,
+    // None when the platform does not expose it
+    pub power: Option<PowerInfo>,
     pub errors: Vec<SectionError>,
 }
 
@@ -76,6 +80,7 @@ impl HardwareInfo {
             memory,
             gpus,
             disks,
+            power: power::detect(),
             errors,
         }
     }

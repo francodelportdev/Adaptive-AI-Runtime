@@ -1,5 +1,6 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
 import type { BackendCatalog, BackendRegistry } from "../features/backends/types";
+import type { BackendComparison, ThreadBenchmark } from "../features/benchmark/types";
 import type { HardwareInfo } from "../features/hardware/types";
 import type { ModelAnalysis } from "../features/models/types";
 import type { Plan } from "../features/recommender/types";
@@ -19,10 +20,13 @@ export interface Commands {
   evaluate_plan: { args: { modelPath: string; contextSize: number }; result: Plan };
   get_backend_catalog: { args: { refresh: boolean }; result: BackendCatalog };
   get_installed_backends: { args: undefined; result: BackendRegistry };
-  install_backend: { args: { variant: string }; result: BackendRegistry };
+  install_backend: { args: { variant: string; activate: boolean }; result: BackendRegistry };
   cancel_backend_install: { args: undefined; result: null };
   set_active_backend: { args: { id: string }; result: BackendRegistry };
   uninstall_backend: { args: { id: string }; result: BackendRegistry };
+  benchmark_threads: { args: { modelPath: string }; result: ThreadBenchmark };
+  compare_backend: { args: { id: string; modelPath: string }; result: BackendComparison };
+  cancel_benchmark: { args: undefined; result: null };
   get_backend: { args: undefined; result: BackendInfo };
   get_custom_backend_path: { args: undefined; result: string | null };
   set_backend_path: { args: { path: string | null }; result: BackendInfo };

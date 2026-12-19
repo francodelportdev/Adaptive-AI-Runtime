@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use adaptive_runtime_core::benchmark::ThreadBenchmark;
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::recommender::Plan;
-use adaptive_runtime_core::{AppPaths, Engine};
+use adaptive_runtime_core::{AppPaths, Engine, Event};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
+use tokio::runtime::Runtime;
 
 #[derive(Debug, Parser)]
 #[command(name = "adaptive-runtime", version, about)]
@@ -28,6 +30,14 @@ enum Command {
         #[arg(long, value_name = "N")]
         context: Option<u64>,
     },
+    /// Measure the speed of a GGUF model and print the results as JSON
+    Bench {
+        model: PathBuf,
+        /// Thread counts to compare. When omitted, compares the physical and logical
+        /// core counts and saves the best one for later plans
+        #[arg(long, value_name = "N,N", value_delimiter = ',')]
+        threads: Option<Vec<usize>>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -44,16 +54,34 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
     match command {
         Command::Hardware => print_json(&HardwareInfo::collect()),
         Command::Plan { model, context } => print_json(&plan(&model, context)?),
+        Command::Bench { model, threads } => print_json(&bench(&model, threads)?),
     }
 }
 
-fn plan(model: &Path, context: Option<u64>) -> Result<Plan, Box<dyn Error>> {
-    let tokio = tokio::runtime::Runtime::new()?;
+fn engine() -> Result<(Runtime, Engine), Box<dyn Error>> {
+    let tokio = Runtime::new()?;
     let engine = Engine::new(
         &AppPaths::resolve()?,
-        Arc::new(|_| {}),
+        Arc::new(print_progress),
         tokio.handle().clone(),
     )?;
+    Ok((tokio, engine))
+}
+
+// Goes to stderr, so stdout stays valid JSON
+fn print_progress(event: Event<'_>) {
+    if let Event::BenchmarkProgress(progress) = event {
+        eprintln!("run {} of {}", progress.completed + 1, progress.total);
+    }
+}
+
+fn bench(model: &Path, threads: Option<Vec<usize>>) -> Result<ThreadBenchmark, Box<dyn Error>> {
+    let (tokio, engine) = engine()?;
+    Ok(tokio.block_on(engine.benchmark_threads(model, threads))?)
+}
+
+fn plan(model: &Path, context: Option<u64>) -> Result<Plan, Box<dyn Error>> {
+    let (tokio, engine) = engine()?;
     let plan = tokio.block_on(async {
         match context {
             Some(context) => engine.evaluate_plan(model, context).await,
@@ -77,7 +105,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_both_commands() {
+    fn parses_every_command() {
         let parse = |args: &[&str]| {
             Cli::try_parse_from([&["adaptive-runtime"], args].concat()).map(|cli| cli.command)
         };
@@ -94,5 +122,13 @@ mod tests {
             })
         ));
         assert!(parse(&["plan"]).is_err());
+        assert!(matches!(
+            parse(&["bench", "m.gguf", "--threads", "2,4"]),
+            Ok(Command::Bench { threads: Some(threads), .. }) if threads == [2, 4]
+        ));
+        assert!(matches!(
+            parse(&["bench", "m.gguf"]),
+            Ok(Command::Bench { threads: None, .. })
+        ));
     }
 }

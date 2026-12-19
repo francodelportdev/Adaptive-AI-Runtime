@@ -4,6 +4,7 @@ import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
 import { StatusText } from "../../../components/StatusPill";
+import { useBenchmark } from "../../benchmark/BenchmarkProvider";
 import { useRuntime } from "../../runtime/RuntimeProvider";
 import { useBackends } from "../BackendsProvider";
 import { variantLabel } from "../variantLabel";
@@ -11,6 +12,7 @@ import { variantLabel } from "../variantLabel";
 export function InstalledBackends() {
   const { t, i18n } = useTranslation();
   const { catalog, catalogError, checking, registry, installing, loadCatalog, setActive, uninstall } = useBackends();
+  const { running } = useBenchmark();
   const overridden = useRuntime().customPath !== null;
   const [checked, setChecked] = useState(false);
   const date = (unix: number) =>
@@ -77,7 +79,7 @@ export function InstalledBackends() {
                       {t("backends.setActive")}
                     </Button>
                   )}
-                  <Button danger disabled={installing !== null} onClick={() => void uninstall(backend.id)}>
+                  <Button danger disabled={installing !== null || running !== null} onClick={() => void uninstall(backend.id)}>
                     {t("backends.uninstall")}
                   </Button>
                 </div>

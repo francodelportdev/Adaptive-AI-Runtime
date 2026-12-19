@@ -12,7 +12,7 @@ pub const RAM_CLOSE_APPS_RESERVE: u64 = 2 * GIB;
 // Driver and compute context allocated on the GPU before any model data
 pub const VRAM_DRIVER_RESERVE: u64 = 600 * MIB;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MemoryBudget {
     pub ram_total: u64,
     pub ram_available: u64,
@@ -21,6 +21,15 @@ pub struct MemoryBudget {
     pub swap_bytes: u64,
     pub gpu: GpuBudget,
     pub threads: Option<usize>,
+    pub measured_threads: Option<MeasuredThreads>,
+    // Active energy preference, when it slows the CPU down
+    pub power_saving: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeasuredThreads {
+    pub threads: usize,
+    pub tokens_per_second: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +95,11 @@ impl MemoryBudget {
             swap_bytes,
             gpu,
             threads: hardware.cpu.as_ref().and_then(|cpu| cpu.physical_cores),
+            measured_threads: None,
+            power_saving: hardware
+                .power
+                .as_ref()
+                .and_then(|power| power.saving_preference()),
         })
     }
 }

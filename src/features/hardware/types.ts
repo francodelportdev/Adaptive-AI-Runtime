@@ -72,5 +72,13 @@ export interface HardwareInfo {
   memory: MemoryInfo | null;
   gpus: GpuInfo[];
   disks: DiskInfo[];
+  // null when the platform does not expose it
+  power: PowerInfo | null;
   errors: SectionError[];
+}
+
+export interface PowerInfo {
+  onAc: boolean | null;
+  energyPreference: string | null;
+  powerSaving: boolean;
 }
