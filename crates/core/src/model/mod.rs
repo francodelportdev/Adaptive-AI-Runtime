@@ -1,5 +1,8 @@
 mod error;
 mod gguf;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use gguf::test_support::GgufBuilder;
 mod info;
 
 use std::fs::File;

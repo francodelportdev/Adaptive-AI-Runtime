@@ -11,14 +11,15 @@ use crate::benchmark::{
 };
 use crate::events::{Event, EventHandler};
 use crate::hardware::HardwareInfo;
+use crate::library::{LibraryError, ModelEntry, ModelLibrary};
 use crate::paths::AppPaths;
 use crate::recommender::{
     Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, tuning_key,
 };
 use crate::runtime::{
-    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, LaunchConfig, LogLine,
-    RuntimeError, RuntimeManager, RuntimeStatus, SettingsState, locate, stream_chat,
-    unmanaged_path,
+    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, LOCALHOST, LaunchConfig,
+    LocalApiSettings, LogLine, ProcessLock, RuntimeError, RuntimeManager, RuntimeStatus,
+    SettingsState, locate, stream_chat, unmanaged_path,
 };
 
 // Everything a frontend needs. Async methods must run inside a tokio runtime
@@ -31,6 +32,8 @@ pub struct Engine {
     tuning: TuningStore,
     benchmark: BenchmarkSlot,
     events: EventHandler,
+    library: ModelLibrary,
+    lock: ProcessLock,
 }
 
 impl Engine {
@@ -49,6 +52,8 @@ impl Engine {
             tuning: TuningStore::new(&paths.data),
             benchmark: BenchmarkSlot::default(),
             events,
+            library: ModelLibrary::new(&paths.data),
+            lock: ProcessLock::new(&paths.data),
         })
     }
 
@@ -284,23 +289,76 @@ impl Engine {
         if self.benchmark.is_claimed() {
             return Err(RuntimeError::BenchmarkRunning);
         }
-        self.runtime
+        self.lock.ensure()?;
+        let started = self
+            .runtime
             .start(
                 Path::new(&backend.path),
                 model,
                 LaunchConfig::from(&plan),
                 Duration::from_secs(settings.health_timeout_secs),
             )
-            .await
+            .await;
+        if started.is_err() {
+            self.lock.release_if_unpinned();
+        }
+        started
     }
 
     pub async fn stop(&self) -> RuntimeStatus {
-        self.runtime.stop().await
+        let status = self.runtime.stop().await;
+        self.lock.release_if_unpinned();
+        status
     }
 
     // Used on exit, where no events need to reach the closing frontend
     pub async fn shutdown(&self) {
         self.runtime.shutdown().await;
+        self.lock.release_if_unpinned();
+    }
+
+    // Claims llama-server for this process until `unclaim_runtime`, e.g. while a local API runs
+    pub fn claim_runtime(&self) -> Result<(), RuntimeError> {
+        self.lock.pin()
+    }
+
+    pub async fn unclaim_runtime(&self) {
+        let running = self.runtime.running_backend().await.is_some();
+        self.lock.unpin(running);
+    }
+
+    // Base URL of the running llama-server, only reachable from this machine
+    pub async fn server_url(&self) -> Result<String, RuntimeError> {
+        let port = self.runtime.ready_port().await?;
+        Ok(format!("http://{LOCALHOST}:{port}"))
+    }
+
+    pub fn models(&self) -> Vec<ModelEntry> {
+        self.library.list()
+    }
+
+    pub fn find_model(&self, id: &str) -> Option<ModelEntry> {
+        self.library.find(id)
+    }
+
+    pub fn find_model_by_path(&self, path: &Path) -> Option<ModelEntry> {
+        self.library.find_by_path(path)
+    }
+
+    pub fn add_model(&self, path: &Path) -> Result<ModelEntry, LibraryError> {
+        self.library.add(path)
+    }
+
+    pub fn remove_model(&self, id: &str) -> Result<bool, LibraryError> {
+        self.library.remove(id)
+    }
+
+    pub fn local_api_settings(&self) -> Result<LocalApiSettings, RuntimeError> {
+        Ok(self.settings.current()?.local_api)
+    }
+
+    pub fn set_local_api_settings(&self, local_api: LocalApiSettings) -> Result<(), RuntimeError> {
+        self.settings.set_local_api(local_api)
     }
 
     pub async fn status(&self) -> RuntimeStatus {

@@ -16,6 +16,28 @@ const DEFAULT_HEALTH_TIMEOUT_SECS: u64 = 600;
 pub struct RuntimeSettings {
     pub llama_server_path: Option<PathBuf>,
     pub health_timeout_secs: u64,
+    pub local_api: LocalApiSettings,
+}
+
+pub const DEFAULT_API_PORT: u16 = 8765;
+
+// The app's local API always listens on 127.0.0.1
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LocalApiSettings {
+    pub enabled: bool,
+    pub port: u16,
+    pub api_key: Option<String>,
+}
+
+impl Default for LocalApiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: DEFAULT_API_PORT,
+            api_key: None,
+        }
+    }
 }
 
 impl Default for RuntimeSettings {
@@ -23,6 +45,7 @@ impl Default for RuntimeSettings {
         Self {
             llama_server_path: None,
             health_timeout_secs: DEFAULT_HEALTH_TIMEOUT_SECS,
+            local_api: LocalApiSettings::default(),
         }
     }
 }
@@ -63,9 +86,17 @@ impl SettingsState {
     }
 
     pub fn set_llama_server_path(&self, path: Option<PathBuf>) -> Result<(), RuntimeError> {
+        self.update(|settings| settings.llama_server_path = path)
+    }
+
+    pub fn set_local_api(&self, local_api: LocalApiSettings) -> Result<(), RuntimeError> {
+        self.update(|settings| settings.local_api = local_api)
+    }
+
+    fn update(&self, change: impl FnOnce(&mut RuntimeSettings)) -> Result<(), RuntimeError> {
         let updated = {
             let mut current = self.lock()?;
-            current.llama_server_path = path;
+            change(&mut current);
             current.clone()
         };
         updated.save(&self.config_dir)

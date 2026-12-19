@@ -4,6 +4,10 @@ description = "Hardware detection, model planning and llama-server management"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Helpers for other crates' tests
+test-support = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

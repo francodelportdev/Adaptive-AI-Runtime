@@ -129,6 +129,7 @@ mod tests {
             let settings = RuntimeSettings {
                 llama_server_path: Some(custom_path.into()),
                 health_timeout_secs: 42,
+                ..RuntimeSettings::default()
             };
             settings.save(config_dir).expect("save");
         }

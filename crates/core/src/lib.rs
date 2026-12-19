@@ -3,6 +3,7 @@ pub mod benchmark;
 mod engine;
 mod events;
 pub mod hardware;
+pub mod library;
 mod migration;
 pub mod model;
 mod paths;

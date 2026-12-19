@@ -323,7 +323,7 @@ impl<R: Read> GgufReader<R> {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support {
     // Builds minimal GGUF files in memory for tests
     pub struct GgufBuilder {
