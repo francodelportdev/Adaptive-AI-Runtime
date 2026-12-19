@@ -227,7 +227,8 @@ cat '{fixture}'"
         let (_sender, mut cancel) = watch::channel(false);
         let result = backend.run(&mut cancel, |_, _| {}).await;
         assert!(
-            matches!(result, Err(BenchmarkError::Failed(reason)) if reason == "failed to load model")
+            matches!(&result, Err(BenchmarkError::Failed(reason)) if reason == "failed to load model"),
+            "{result:?}"
         );
     }
 

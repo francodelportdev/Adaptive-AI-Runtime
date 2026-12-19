@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::watch;
+use tokio::task::spawn_blocking;
 
 use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
 use crate::benchmark::{
@@ -11,19 +13,21 @@ use crate::benchmark::{
 };
 use crate::events::{Event, EventHandler};
 use crate::hardware::HardwareInfo;
+use crate::library::{LibraryError, ModelEntry, ModelLibrary};
 use crate::paths::AppPaths;
 use crate::recommender::{
     Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, tuning_key,
 };
 use crate::runtime::{
-    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, LaunchConfig, LogLine,
-    RuntimeError, RuntimeManager, RuntimeStatus, SettingsState, locate, stream_chat,
-    unmanaged_path,
+    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, Keyring, LOCALHOST,
+    LaunchConfig, LocalApiSettings, LogLine, ProcessLock, RuntimeError, RuntimeManager,
+    RuntimeStatus, SecretStore, SettingsState, locate, stream_chat, unmanaged_path,
 };
 
 // Everything a frontend needs. Async methods must run inside a tokio runtime
 pub struct Engine {
-    settings: SettingsState,
+    settings: Arc<SettingsState>,
+    secrets: Arc<dyn SecretStore>,
     backends: BackendsState,
     runtime: RuntimeManager,
     profiles: ProfileCache,
@@ -31,6 +35,8 @@ pub struct Engine {
     tuning: TuningStore,
     benchmark: BenchmarkSlot,
     events: EventHandler,
+    library: ModelLibrary,
+    lock: ProcessLock,
 }
 
 impl Engine {
@@ -41,7 +47,8 @@ impl Engine {
         tokio: tokio::runtime::Handle,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {
-            settings: SettingsState::load(paths),
+            settings: Arc::new(SettingsState::load(paths)),
+            secrets: Arc::new(Keyring),
             backends: BackendsState::load(paths, events.clone())?,
             runtime: RuntimeManager::new(events.clone(), tokio)?,
             profiles: ProfileCache::default(),
@@ -49,6 +56,8 @@ impl Engine {
             tuning: TuningStore::new(&paths.data),
             benchmark: BenchmarkSlot::default(),
             events,
+            library: ModelLibrary::new(&paths.data),
+            lock: ProcessLock::new(&paths.data),
         })
     }
 
@@ -275,6 +284,16 @@ impl Engine {
     }
 
     pub async fn start(&self, model: &Path, context: u64) -> Result<RuntimeStatus, RuntimeError> {
+        self.start_as(model, context, None).await
+    }
+
+    // `name` is what llama-server reports as the model, e.g. the API's model id
+    pub async fn start_as(
+        &self,
+        model: &Path,
+        context: u64,
+        name: Option<&str>,
+    ) -> Result<RuntimeStatus, RuntimeError> {
         let settings = self.settings.current()?;
         let backend = self.locate(settings.llama_server_path.as_deref()).await?;
         let plan = self.plan(model, Some(context)).await?;
@@ -284,23 +303,94 @@ impl Engine {
         if self.benchmark.is_claimed() {
             return Err(RuntimeError::BenchmarkRunning);
         }
-        self.runtime
+        self.lock.ensure()?;
+        let started = self
+            .runtime
             .start(
                 Path::new(&backend.path),
                 model,
-                LaunchConfig::from(&plan),
+                LaunchConfig {
+                    alias: name.map(str::to_owned),
+                    ..LaunchConfig::from(&plan)
+                },
                 Duration::from_secs(settings.health_timeout_secs),
             )
-            .await
+            .await;
+        if started.is_err() {
+            self.lock.release_if_unpinned();
+        }
+        started
     }
 
     pub async fn stop(&self) -> RuntimeStatus {
-        self.runtime.stop().await
+        let status = self.runtime.stop().await;
+        self.lock.release_if_unpinned();
+        status
     }
 
     // Used on exit, where no events need to reach the closing frontend
     pub async fn shutdown(&self) {
         self.runtime.shutdown().await;
+        self.lock.release_if_unpinned();
+    }
+
+    // Claims llama-server for this process until `unclaim_runtime`, e.g. while a local API runs
+    pub fn claim_runtime(&self) -> Result<(), RuntimeError> {
+        self.lock.pin()
+    }
+
+    pub async fn unclaim_runtime(&self) {
+        let running = self.runtime.running_backend().await.is_some();
+        self.lock.unpin(running);
+    }
+
+    // Base URL of the running llama-server, only reachable from this machine
+    pub async fn server_url(&self) -> Result<String, RuntimeError> {
+        let port = self.runtime.ready_port().await?;
+        Ok(format!("http://{LOCALHOST}:{port}"))
+    }
+
+    pub fn models(&self) -> Vec<ModelEntry> {
+        self.library.list()
+    }
+
+    pub fn find_model(&self, id: &str) -> Option<ModelEntry> {
+        self.library.find(id)
+    }
+
+    pub fn find_model_by_path(&self, path: &Path) -> Option<ModelEntry> {
+        self.library.find_by_path(path)
+    }
+
+    pub fn add_model(&self, path: &Path) -> Result<ModelEntry, LibraryError> {
+        self.library.add(path)
+    }
+
+    pub fn remove_model(&self, id: &str) -> Result<bool, LibraryError> {
+        self.library.remove(id)
+    }
+
+    // The keyring may block on D-Bus or a system prompt, so it is used off the async threads
+    pub async fn local_api_settings(&self) -> Result<LocalApiSettings, RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.secrets);
+        with_keyring(move || settings.local_api(secrets.as_ref())).await
+    }
+
+    pub async fn set_local_api_settings(
+        &self,
+        local_api: LocalApiSettings,
+    ) -> Result<(), RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.secrets);
+        with_keyring(move || settings.set_local_api(local_api, secrets.as_ref())).await
+    }
+
+    // Moves an API key that older versions kept in settings.json into the keyring
+    pub async fn migrate_api_key(&self) -> Result<(), RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.secrets);
+        with_keyring(move || settings.migrate_api_key(secrets.as_ref())).await
     }
 
     pub async fn status(&self) -> RuntimeStatus {
@@ -352,6 +442,21 @@ impl Engine {
             return Err(BackendError::InUse);
         }
         self.backends.uninstall(id, &self.runtime).await
+    }
+}
+
+// Long enough to type a password into an unlock prompt, short enough to not hang forever
+const KEYRING_TIMEOUT: Duration = Duration::from_secs(120);
+
+async fn with_keyring<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, RuntimeError> + Send + 'static,
+) -> Result<T, RuntimeError> {
+    match tokio::time::timeout(KEYRING_TIMEOUT, spawn_blocking(task)).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => Err(RuntimeError::Io(std::io::Error::other(error))),
+        Err(_) => Err(RuntimeError::Keyring(
+            "the keyring did not answer; it may be waiting to be unlocked".into(),
+        )),
     }
 }
 

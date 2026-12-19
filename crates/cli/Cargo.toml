@@ -10,7 +10,8 @@ path = "src/main.rs"
 
 [dependencies]
 adaptive-runtime-core.workspace = true
-clap = { version = "4", features = ["derive"] }
+adaptive-runtime-server.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
 serde.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }

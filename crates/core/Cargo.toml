@@ -4,6 +4,10 @@ description = "Hardware detection, model planning and llama-server management"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Helpers for other crates' tests
+test-support = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
@@ -18,6 +22,7 @@ sha2 = "0.11.3"
 tar = "0.4.46"
 flate2 = "1.1.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+keyring = "4.2.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"

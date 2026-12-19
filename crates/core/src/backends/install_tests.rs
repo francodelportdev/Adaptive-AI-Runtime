@@ -179,10 +179,8 @@ async fn marks_a_release_without_digest_as_not_verified() {
     let body = archive(&temp);
     let variant = cpu_variant(serve(body.clone(), false).await, body.len(), None);
     let (_sender, cancel) = watch::channel(false);
-    let installed = run(&temp.root(), &variant, cancel, |_| {})
-        .await
-        .expect("install");
-    assert!(!installed.checksum_verified);
+    let installed = run(&temp.root(), &variant, cancel, |_| {}).await;
+    assert!(!installed.expect("install").checksum_verified);
 }
 
 #[tokio::test]

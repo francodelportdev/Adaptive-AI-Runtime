@@ -1,8 +1,10 @@
 mod commands;
+mod local_api;
 
 use std::sync::Arc;
 
 use adaptive_runtime_core::{AppPaths, Engine, Event, EventHandler, migrate_old_identifier};
+use local_api::LocalApi;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 
 const STATE_EVENT: &str = "runtime-state";
@@ -26,7 +28,17 @@ pub fn run() {
             let tokio = tauri::async_runtime::handle().inner().clone();
             let engine = Engine::new(&paths, forward_events(app.handle().clone()), tokio)?;
             engine.clear_interrupted_installs();
+            let engine = Arc::new(engine);
+            let local_api = LocalApi::new(Arc::clone(&engine));
             app.manage(engine);
+            app.manage(local_api);
+            // Starts the API if the user left it on; failures show in Settings
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(api) = handle.try_state::<LocalApi>() {
+                    api.restart().await;
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -51,17 +63,22 @@ pub fn run() {
             commands::get_runtime_status,
             commands::get_runtime_logs,
             commands::chat_send,
-            commands::cancel_chat
+            commands::cancel_chat,
+            commands::get_local_api,
+            commands::set_local_api
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|app, event| {
         // Never leave llama-server running after the app closes
-        if let RunEvent::Exit = event
-            && let Some(engine) = app.try_state::<Engine>()
-        {
-            tauri::async_runtime::block_on(engine.shutdown());
+        if let RunEvent::Exit = event {
+            if let Some(api) = app.try_state::<LocalApi>() {
+                tauri::async_runtime::block_on(api.stop());
+            }
+            if let Some(engine) = app.try_state::<Arc<Engine>>() {
+                tauri::async_runtime::block_on(engine.shutdown());
+            }
         }
     });
 }

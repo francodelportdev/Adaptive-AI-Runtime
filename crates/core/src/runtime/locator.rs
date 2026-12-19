@@ -9,6 +9,7 @@ use serde::Serialize;
 use tokio::process::Command;
 
 use super::error::RuntimeError;
+use super::spawn::{BUSY_DELAY, BUSY_RETRIES, is_busy};
 
 // Generous because antivirus scans and slow disks delay the first run
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -122,17 +123,24 @@ pub async fn list_devices(path: &Path) -> Option<Vec<String>> {
 
 // llama.cpp has moved this output between stdout and stderr, so both are returned
 async fn run(path: &Path, arg: &str) -> Result<(bool, String), String> {
-    let output = tokio::time::timeout(
-        PROBE_TIMEOUT,
-        Command::new(path)
-            .arg(arg)
-            .stdin(Stdio::null())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .map_err(|_| format!("{arg} timed out"))?
-    .map_err(|e| e.to_string())?;
+    let mut command = Command::new(path);
+    command.arg(arg).stdin(Stdio::null()).kill_on_drop(true);
+    let probe = async {
+        let mut attempt = 0;
+        loop {
+            match command.output().await {
+                Err(error) if is_busy(&error) && attempt < BUSY_RETRIES => {
+                    attempt += 1;
+                    tokio::time::sleep(BUSY_DELAY).await;
+                }
+                result => return result,
+            }
+        }
+    };
+    let output = tokio::time::timeout(PROBE_TIMEOUT, probe)
+        .await
+        .map_err(|_| format!("{arg} timed out"))?
+        .map_err(|e| e.to_string())?;
     let text = format!(
         "{}\n{}",
         String::from_utf8_lossy(&output.stderr),

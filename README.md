@@ -19,7 +19,11 @@ The runtime core also works without the desktop app:
 cargo run -p adaptive-runtime-cli -- hardware
 cargo run -p adaptive-runtime-cli -- plan model.gguf --context 8192
 cargo run -p adaptive-runtime-cli -- bench model.gguf --threads 2,4
+cargo run -p adaptive-runtime-cli -- models add model.gguf
+cargo run -p adaptive-runtime-cli -- serve
 ```
+
+`serve` starts the local HTTP API (OpenAI-compatible chat plus hardware and plan endpoints); see [docs/api.md](docs/api.md).
 
 ## Build
 

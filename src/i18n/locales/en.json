@@ -266,7 +266,8 @@
       "settings": "Settings could not be saved.",
       "io": "llama-server could not be started.",
       "unknown": "Something went wrong.",
-      "benchmarkRunning": "A measurement is in progress. Wait for it to finish or cancel it."
+      "benchmarkRunning": "A measurement is in progress. Wait for it to finish or cancel it.",
+      "locked": "Another process, such as the command line server, is managing models. Stop it first."
     },
     "card": {
       "title": "Runtime",
@@ -418,6 +419,41 @@
       "io": "A file could not be read or written.",
       "unknown": "Something went wrong.",
       "timedOut": "The measurement took too long. This backend is very slow or does not work well on this computer."
+    }
+  },
+  "localApi": {
+    "title": "Local API",
+    "loading": "Loading…",
+    "hint": "Lets other apps on this computer use your models through an OpenAI-compatible API. It listens only on 127.0.0.1.",
+    "status": {
+      "running": "Running",
+      "failed": "Not running",
+      "off": "Off"
+    },
+    "baseUrl": "Base URL",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "port": "Port",
+    "invalidPort": "Use a port from {{min}} to {{max}}.",
+    "apiKey": "API key",
+    "noKey": "No key",
+    "generate": "Generate",
+    "keyHint": "Optional on this computer. When set, apps must send it as \"Authorization: Bearer <key>\". It is kept in the system keyring.",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "save": "Save",
+    "saveAndRestart": "Save and restart",
+    "errors": {
+      "apiKeyRequired": "An API key is required for this address.",
+      "invalidOrigin": "An allowed origin is not valid.",
+      "portInUse": "That port is used by another program. Choose another one.",
+      "bind": "The API could not listen on that port.",
+      "locked": "Another process, such as the command line server, is managing models. Stop it first.",
+      "runtime": "The API could not start.",
+      "settings": "The settings could not be saved.",
+      "unknown": "Something went wrong.",
+      "keyring": "The system keyring is unavailable, so the API key cannot be stored or read. Unlock or set up the keyring (on Linux, a Secret Service such as GNOME Keyring or KWallet) and try again. Until then the API stays off, and no key is written in plain text."
     }
   }
 }
