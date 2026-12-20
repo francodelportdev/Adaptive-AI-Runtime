@@ -57,6 +57,46 @@ pub fn quality_tier(quant: &str) -> QualityTier {
     }
 }
 
+// Quality order of llama.cpp's quantization types, best first, following the relative
+// perplexity order llama.cpp documents for them. It is an order, not a measure: the gap
+// between neighbours depends on the model. Unsloth's dynamic "UD-" variants and the "_L" /
+// "_XL" variants (some tensors kept at higher precision) rank with the type they extend
+const QUALITY_ORDER: [&[&str]; 23] = [
+    &["F32"],
+    &["F16", "BF16"],
+    &["Q8_0", "Q8_K_XL"],
+    &["Q6_K", "Q6_K_L", "Q6_K_XL"],
+    &["Q5_K_M", "Q5_K_L", "Q5_K_XL"],
+    &["Q5_K_S"],
+    &["Q5_1"],
+    &["Q5_0"],
+    &["Q4_K_M", "Q4_K_L", "Q4_K_XL"],
+    &["Q4_K_S"],
+    &["IQ4_NL"],
+    &["IQ4_XS"],
+    &["Q4_1"],
+    &["Q4_0", "Q4_0_4_4", "Q4_0_4_8", "Q4_0_8_8", "MXFP4"],
+    &["Q3_K_L", "Q3_K_XL"],
+    &["Q3_K_M", "IQ3_M"],
+    &["IQ3_S", "Q3_K_S"],
+    &["IQ3_XS", "IQ3_XXS"],
+    &["Q2_K_L", "Q2_K_XL"],
+    &["Q2_K", "IQ2_M"],
+    &["Q2_K_S", "IQ2_S", "IQ2_XS"],
+    &["IQ2_XXS"],
+    &["IQ1_M", "IQ1_S", "TQ2_0", "TQ1_0"],
+];
+
+// Higher is better; 0 for names that are not a known type
+pub fn quality_rank(quant: &str) -> u8 {
+    let upper = quant.to_uppercase();
+    let name = upper.strip_prefix("UD-").unwrap_or(&upper);
+    QUALITY_ORDER
+        .iter()
+        .position(|group| group.contains(&name))
+        .map_or(0, |index| (QUALITY_ORDER.len() - index) as u8)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuantFiles {
@@ -195,6 +235,21 @@ mod tests {
         assert_eq!(quality_tier("UD-Q4_K_XL"), QualityTier::Balanced);
         assert_eq!(quality_tier("IQ2_XXS"), QualityTier::VeryLow);
         assert_eq!(quality_tier("F16"), QualityTier::Original);
+    }
+
+    #[test]
+    fn ranks_by_type_not_by_size() {
+        let order = [
+            "F16", "Q8_0", "Q6_K", "Q5_K_M", "Q5_0", "Q4_K_M", "Q4_0", "Q3_K_M", "Q2_K",
+        ];
+        let ranks: Vec<u8> = order.iter().map(|q| quality_rank(q)).collect();
+        assert!(ranks.windows(2).all(|w| w[0] > w[1]), "{ranks:?}");
+        // Q3_K_M files can be larger than Q4_0 ones, yet rank below them
+        assert!(quality_rank("Q4_0") > quality_rank("Q3_K_M"));
+        assert_eq!(quality_rank("UD-Q4_K_XL"), quality_rank("Q4_K_M"));
+        assert_eq!(quality_rank("q4_k_m"), quality_rank("Q4_K_M"));
+        assert_eq!(quality_rank("some-model"), 0);
+        assert!(quality_rank("IQ1_S") > 0);
     }
 
     #[test]

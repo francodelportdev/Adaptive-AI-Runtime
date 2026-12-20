@@ -1,4 +1,4 @@
-import type { Plan } from "../recommender/types";
+import type { Plan, PlanStatus } from "../recommender/types";
 
 export type Gate = "open" | "auto" | "manual";
 
@@ -58,6 +58,10 @@ export interface QuantPlan {
   quality: QualityTier;
   sizeBytes: number;
   fileCount: number;
+  // Higher is better
+  qualityRank: number;
+  // Only on the CPU, estimated from a measured bandwidth
+  estimatedTokensPerSecond: number | null;
   plan: Plan | null;
   error: HfError | null;
 }
@@ -74,7 +78,25 @@ export interface RepoPlans {
   parameterCount: number | null;
   quants: QuantPlan[];
   recommended: string | null;
+  reason: RecommendationReason | null;
+  bandwidth: MeasuredBandwidth | null;
   accessError: HfError | null;
+}
+
+export type RecommendationReason =
+  | {
+      kind: "keepsSpeed";
+      status: PlanStatus;
+      fastest: string;
+      speedSharePercent: number;
+      minSpeedSharePercent: number;
+    }
+  | { kind: "balanced"; status: PlanStatus; ceiling: string };
+
+export interface MeasuredBandwidth {
+  bytesPerSecond: number;
+  modelBytes: number;
+  tokensPerSecond: number;
 }
 
 export type DownloadPhase = "checking" | "downloading" | "verifying" | "done";

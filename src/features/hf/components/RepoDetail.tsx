@@ -84,14 +84,34 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
 
       {plans.accessError && <HfErrorAlert error={plans.accessError} />}
       {!plans.accessError && plans.quants.length > 0 && (
-        <p className="text-text-soft">
-          {recommended && recommended.plan
-            ? t("hf.recommendation", {
-                quant: recommended.quant,
-                status: t(`recommendation.status.${recommended.plan.status}`),
-              })
-            : t("hf.nothingFits")}
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="text-text-soft">
+            {recommended && plans.reason
+              ? plans.reason.kind === "keepsSpeed"
+                ? t("hf.reason.keepsSpeed", {
+                    quant: recommended.quant,
+                    status: t(`recommendation.status.${plans.reason.status}`),
+                    share: plans.reason.speedSharePercent,
+                    min: plans.reason.minSpeedSharePercent,
+                    fastest: plans.reason.fastest,
+                  })
+                : t("hf.reason.balanced", {
+                    quant: recommended.quant,
+                    status: t(`recommendation.status.${plans.reason.status}`),
+                    ceiling: plans.reason.ceiling,
+                  })
+              : t("hf.nothingFits")}
+          </p>
+          <p className="text-xs text-muted">
+            {plans.bandwidth
+              ? t("hf.speedSource", {
+                  bandwidth: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
+                    plans.bandwidth.bytesPerSecond / 1e9,
+                  ),
+                })
+              : t("hf.noSpeed")}
+          </p>
+        </div>
       )}
       {plans.quants.length === 0 ? (
         <p className="text-muted">{t("hf.noQuants")}</p>
@@ -102,6 +122,7 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
           downloaded={downloaded}
           paused={paused}
           busy={active !== null}
+          bandwidth={plans.bandwidth?.bytesPerSecond ?? null}
           onDownload={start}
         />
       )}

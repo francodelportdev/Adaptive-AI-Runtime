@@ -492,7 +492,6 @@
     "openRepo": "Abrir en Hugging Face",
     "openLicense": "Revisar la licencia en Hugging Face",
     "gatedHelp": "Acepta la licencia en la página del modelo con tu cuenta y luego añade en Ajustes un token de Hugging Face con permiso de lectura.",
-    "recommendation": "Recomendado: {{quant}}, el archivo de mayor calidad que funciona aquí ({{status}}).",
     "nothingFits": "Ninguna cuantización de este modelo funciona bien en este equipo.",
     "noQuants": "Este repositorio no tiene ningún modelo de texto GGUF completo.",
     "recommended": "Recomendado",
@@ -516,7 +515,8 @@
       "size": "Tamaño",
       "quality": "Calidad",
       "plan": "En este equipo",
-      "actions": "Acciones"
+      "actions": "Acciones",
+      "speed": "Velocidad"
     },
     "progress": {
       "checking": "Comprobando el espacio en disco",
@@ -587,6 +587,13 @@
       "settings": "No se pudieron leer los ajustes.",
       "io": "No se pudo escribir el archivo.",
       "unknown": "Algo ha fallado."
-    }
+    },
+    "reason": {
+      "keepsSpeed": "Recomendado: {{quant}} ({{status}}). Es la mejor calidad que conserva al menos el {{min}}% de la velocidad de la opción más rápida, {{fastest}}: un {{share}}% estimado.",
+      "balanced": "Recomendado: {{quant}} ({{status}}), la mejor calidad hasta {{ceiling}}, el equilibrio habitual entre tamaño y calidad. Mide la velocidad en la página Modelos para valorar los archivos más grandes según su velocidad."
+    },
+    "speedSource": "Las velocidades se estiman a partir de tus {{bandwidth}} GB/s medidos: en la CPU, la generación se ralentiza en proporción al tamaño del archivo.",
+    "noSpeed": "Aún no se ha medido la velocidad en este equipo, así que no se estiman velocidades.",
+    "speed": "~{{value}} tok/s"
   }
 }

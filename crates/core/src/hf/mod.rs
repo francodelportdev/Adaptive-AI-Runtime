@@ -15,6 +15,9 @@ pub use download::{
     download, download_id, list_partials, partial_plan, repo_dir_name,
 };
 pub use error::HfError;
-pub use plans::{QuantPlan, RepoPlans, plan_quants, recommended};
-pub use quants::{QualityTier, QuantFiles, group_quants, quality_tier, quant_name};
+pub use plans::{
+    BALANCED_CEILING, MIN_SPEED_SHARE, QuantPlan, RecommendationReason, RepoPlans, plan_quants,
+    recommend_quant,
+};
+pub use quants::{QualityTier, QuantFiles, group_quants, quality_rank, quality_tier, quant_name};
 pub use range::{MAX_HEADER_BYTES, RangeReader};

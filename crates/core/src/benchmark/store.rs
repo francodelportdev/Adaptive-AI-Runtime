@@ -82,6 +82,15 @@ pub struct TuningKey {
     pub model: ModelKey,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeasuredBandwidth {
+    pub bytes_per_second: f64,
+    // The measurement it comes from
+    pub model_bytes: u64,
+    pub tokens_per_second: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Record {
@@ -116,6 +125,34 @@ impl TuningStore {
         let records = self.load();
         let record = records.iter().find(|r| r.key == *key)?;
         fastest(&record.results).copied()
+    }
+
+    // Memory bandwidth implied by the latest CPU-only measurement on this machine and backend.
+    // Generating a token reads every weight once, so bytes per second is about
+    // model size times tokens per second
+    pub fn bandwidth(
+        &self,
+        machine: &MachineKey,
+        backend: &BackendKey,
+    ) -> Option<MeasuredBandwidth> {
+        self.load()
+            .iter()
+            .filter(|r| r.key.machine == *machine && r.key.backend == *backend)
+            .filter_map(|r| {
+                let best = fastest(&r.results).filter(|b| b.gpu_layers == 0)?;
+                Some((
+                    r.measured_at_unix,
+                    r.key.model.size_bytes,
+                    best.generation_tokens_per_second,
+                ))
+            })
+            .filter(|(_, size, speed)| *size > 0 && *speed > 0.0)
+            .max_by_key(|(at, _, _)| *at)
+            .map(|(_, model_bytes, tokens_per_second)| MeasuredBandwidth {
+                bytes_per_second: model_bytes as f64 * tokens_per_second,
+                model_bytes,
+                tokens_per_second,
+            })
     }
 
     pub fn save(
@@ -170,6 +207,35 @@ mod tests {
             prompt_tokens_per_second: 10.0,
             generation_tokens_per_second: speed,
         }
+    }
+
+    #[test]
+    fn derives_bandwidth_from_the_latest_cpu_measurement() {
+        let dir = std::env::temp_dir().join(format!("bandwidth-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = TuningStore::new(&dir);
+        let old = key(16, 1, 4_000_000_000);
+        let new = key(16, 1, 2_000_000_000);
+        store
+            .save(old.clone(), vec![result(4, 5.0)], 10)
+            .expect("save");
+        store
+            .save(new.clone(), vec![result(2, 8.0), result(4, 10.0)], 20)
+            .expect("save");
+        store
+            .save(key(32, 1, 1_000_000_000), vec![result(4, 99.0)], 30)
+            .expect("save");
+        let measured = store
+            .bandwidth(&new.machine, &new.backend)
+            .expect("bandwidth");
+        assert_eq!(measured.model_bytes, 2_000_000_000);
+        assert!((measured.bytes_per_second - 20e9).abs() < 1.0);
+        assert!(
+            store
+                .bandwidth(&new.machine, &key(16, 2, 1).backend)
+                .is_none()
+        );
+        fs::remove_dir_all(dir).expect("clean");
     }
 
     #[test]

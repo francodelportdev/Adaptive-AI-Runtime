@@ -8,8 +8,8 @@ use tokio::task::spawn_blocking;
 use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
 use crate::benchmark::{
     self, BackendBenchmark, BackendComparison, BackendKey, BenchmarkError, BenchmarkProgress,
-    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, SlotGuard, ThreadBenchmark, TuningStore,
-    fastest, normalize_threads, thread_candidates,
+    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, MachineKey, SlotGuard, ThreadBenchmark,
+    TuningStore, fastest, normalize_threads, thread_candidates,
 };
 use crate::events::{Event, EventHandler};
 use crate::hardware::HardwareInfo;
@@ -508,10 +508,18 @@ impl Engine {
             );
         }
         let backend = self.plan_backend().await;
-        let budget = spawn_blocking(move || current_budget(backend))
-            .await
-            .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
-        Ok(hf::plan_quants(&info, quants, models, &budget))
+        let tuning = self.tuning.clone();
+        let (budget, bandwidth) = spawn_blocking(move || {
+            let hardware = HardwareInfo::collect();
+            // Speeds are only estimated from a measurement on this machine and backend
+            let bandwidth = MachineKey::from_hardware(&hardware)
+                .zip(backend.key.clone())
+                .and_then(|(machine, key)| tuning.bandwidth(&machine, &key));
+            current_budget(&hardware, backend).map(|budget| (budget, bandwidth))
+        })
+        .await
+        .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+        Ok(hf::plan_quants(&info, quants, models, &budget, bandwidth))
     }
 
     // Downloads one quantization of a repo into the models folder and adds it to the library

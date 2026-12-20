@@ -492,7 +492,6 @@
     "openRepo": "Open on Hugging Face",
     "openLicense": "Review the license on Hugging Face",
     "gatedHelp": "Accept the license on the model's page with your account, then add a Hugging Face token with read access in Settings.",
-    "recommendation": "Recommended: {{quant}}, the highest-quality file that runs here ({{status}}).",
     "nothingFits": "No quantization of this model runs well on this computer.",
     "noQuants": "This repo has no complete GGUF text model.",
     "recommended": "Recommended",
@@ -516,7 +515,8 @@
       "size": "Size",
       "quality": "Quality",
       "plan": "On this computer",
-      "actions": "Actions"
+      "actions": "Actions",
+      "speed": "Speed"
     },
     "progress": {
       "checking": "Checking disk space",
@@ -587,6 +587,13 @@
       "settings": "The settings could not be read.",
       "io": "The file could not be written.",
       "unknown": "Something went wrong."
-    }
+    },
+    "reason": {
+      "keepsSpeed": "Recommended: {{quant}} ({{status}}). It is the best quality that keeps at least {{min}}% of the speed of the fastest option, {{fastest}}: an estimated {{share}}%.",
+      "balanced": "Recommended: {{quant}} ({{status}}), the best quality up to {{ceiling}}, the usual balance of size and quality. Measure speed on the Models page to weigh larger files by their speed."
+    },
+    "speedSource": "Speeds are estimated from your measured {{bandwidth}} GB/s: on the CPU, generation slows down in proportion to the file size.",
+    "noSpeed": "No speed measured on this computer yet, so no speeds are estimated.",
+    "speed": "~{{value}} tok/s"
   }
 }

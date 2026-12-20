@@ -17,7 +17,7 @@ use crate::hardware::HardwareInfo;
 use crate::model::{self, ModelError};
 
 pub use budget::{GpuBudget, MeasuredThreads, MemoryBudget};
-pub use plan::{Plan, PlanStatus, plan_for_context, recommend};
+pub use plan::{DeviceMode, Plan, PlanStatus, plan_for_context, recommend};
 pub use profile::ModelProfile;
 
 #[derive(Debug, thiserror::Error)]
@@ -129,9 +129,11 @@ pub fn build_plan(
 }
 
 // What this machine can give a model now, for models that are not on disk yet
-pub fn current_budget(backend: PlanBackend) -> Result<MemoryBudget, RecommendError> {
-    let hardware = HardwareInfo::collect();
-    let budget = MemoryBudget::from_hardware(&hardware)?;
+pub fn current_budget(
+    hardware: &HardwareInfo,
+    backend: PlanBackend,
+) -> Result<MemoryBudget, RecommendError> {
+    let budget = MemoryBudget::from_hardware(hardware)?;
     Ok(if backend.supports_gpu {
         budget
     } else {

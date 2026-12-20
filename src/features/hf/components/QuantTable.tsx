@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { StatusText } from "../../../components/StatusPill";
-import { formatBytes, formatTokensShort } from "../../../lib/format";
+import { formatBytes, formatSpeed, formatTokensShort } from "../../../lib/format";
 import { PLAN_STATUS_TONES } from "../../recommender/statusTones";
 import type { QuantPlan } from "../types";
 
@@ -13,10 +13,12 @@ interface QuantTableProps {
   downloaded: Set<string>;
   paused: Set<string>;
   busy: boolean;
+  // Bytes per second measured on this machine; the speed column only shows with it
+  bandwidth: number | null;
   onDownload: (quant: string) => void;
 }
 
-export function QuantTable({ quants, recommended, downloaded, paused, busy, onDownload }: QuantTableProps) {
+export function QuantTable({ quants, recommended, downloaded, paused, busy, bandwidth, onDownload }: QuantTableProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
 
@@ -28,6 +30,11 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, onDo
           <th scope="col" className="px-3 font-semibold">{t("hf.table.size")}</th>
           <th scope="col" className="px-3 font-semibold">{t("hf.table.quality")}</th>
           <th scope="col" className="px-3 font-semibold">{t("hf.table.plan")}</th>
+          {bandwidth !== null && (
+            <th scope="col" className="px-3 font-semibold">
+              {t("hf.table.speed")}
+            </th>
+          )}
           <th scope="col" className="px-3">
             <span className="sr-only">{t("hf.table.actions")}</span>
           </th>
@@ -79,6 +86,13 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, onDo
                   </span>
                 )}
               </td>
+              {bandwidth !== null && (
+                <td className={`${cell} border-y font-mono text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
+                  {quant.estimatedTokensPerSecond === null
+                    ? "—"
+                    : t("hf.speed", { value: formatSpeed(quant.estimatedTokensPerSecond, locale) })}
+                </td>
+              )}
               <td
                 className={`${cell} rounded-r-tile border-y border-r text-right ${
                   isRecommended ? "border-accent" : "border-transparent"

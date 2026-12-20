@@ -16,7 +16,19 @@ The app's **Models → Discover** tab and the `adaptive-runtime hf` commands fin
 
 Each quantization's header is read with HTTP Range requests: 1 MB first, then growing chunks as the parser advances, never more than 96 MB per file. The weights are never fetched. Split models (`name-00001-of-0000N.gguf`) are read from every part and count as one model. Results are cached in `hf-models.json` in the app's data folder, by repo, commit and file, so they never go stale.
 
-The recommendation is the largest file that runs comfortably, or else the largest that fits tightly. Within one repo, a larger file of the same model keeps more of its quality. Vision projectors (`mmproj`) and incomplete splits are left out.
+Vision projectors (`mmproj`) and incomplete splits are left out.
+
+## Recommendation
+
+Quants are ranked by a quality order per quantization type (`QUALITY_ORDER` in `hf/quants.rs`), not by file size, so a Q3_K_M file that is slightly larger than a Q4_0 one still ranks below it.
+
+Generating text on the CPU is limited by memory bandwidth: every token reads all the weights once, so speed falls in proportion to the file size. A Q8_0 file can be about half as fast as Q4_K_M for a small quality gain.
+
+- **With a speed measurement** (Models → plan → measure) on this machine and backend, the effective bandwidth is the measured model's size × its generation tok/s. Each quant's speed is then estimated as bandwidth ÷ its size, and shown as "estimated from your measured X GB/s". The recommendation is the best quality that runs comfortably and keeps at least `MIN_SPEED_SHARE` (70%) of the speed of the fastest comfortable quant.
+- **Without a measurement**, no speed is shown. The recommendation is the best quality that runs comfortably, up to `BALANCED_CEILING` (Q5_K_M), the usual balance.
+- When nothing runs comfortably, the same rule applies to the quants that fit tightly.
+
+The plan states which rule picked the recommendation. Speeds are only estimated for CPU plans. For mixture-of-experts models they are pessimistic, because only the active experts are read for each token.
 
 ## Quality notes
 
