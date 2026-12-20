@@ -150,7 +150,19 @@
     "layers_one": "{{count}} capa",
     "layers_other": "{{count}} capas",
     "contextMax": "{{value}} ctx máx.",
-    "quantizationInferred": "Cuantización deducida de los tipos de tensor"
+    "quantizationInferred": "Cuantización deducida de los tipos de tensor",
+    "tabs": {
+      "label": "Vistas de modelos",
+      "library": "Biblioteca",
+      "discover": "Descubrir"
+    },
+    "library": "Biblioteca",
+    "pick": "Elige un modelo de la biblioteca o abre un archivo .gguf.",
+    "source": {
+      "library": "Carpeta de modelos",
+      "external": "Archivo registrado"
+    },
+    "missing": "Falta el archivo"
   },
   "recommendation": {
     "title": "Plan de ejecución",
@@ -228,7 +240,8 @@
       "gpuLayers": "Capas GPU",
       "context": "Contexto",
       "threads": "Hilos"
-    }
+    },
+    "estimatedSpeed": "Generación estimada: ~{{speed}} tok/s, a partir del ancho de banda de memoria medido ({{bytes}} de pesos leídos por token)."
   },
   "runtime": {
     "states": {
@@ -454,6 +467,166 @@
       "settings": "No se pudieron guardar los ajustes.",
       "unknown": "Algo salió mal.",
       "keyring": "El llavero del sistema no está disponible, así que no se puede guardar ni leer la clave de API. Desbloquea o configura el llavero (en Linux, un Secret Service como GNOME Keyring o KWallet) y vuelve a intentarlo. Mientras tanto la API queda apagada y ninguna clave se escribe en texto plano."
+    }
+  },
+  "hf": {
+    "search": {
+      "title": "Hugging Face",
+      "label": "Buscar modelos",
+      "placeholder": "p. ej. Qwen3 4B",
+      "submit": "Buscar",
+      "hint": "Modelos GGUF de generación de texto, los más descargados primero.",
+      "searching": "Buscando…",
+      "none": "No se encontraron modelos GGUF.",
+      "results": "Resultados de la búsqueda"
+    },
+    "downloads": "{{value}} descargas",
+    "noLicense": "Sin licencia",
+    "gate": {
+      "auto": "Restringido",
+      "manual": "Restringido · revisado"
+    },
+    "detail": "Detalles del modelo",
+    "empty": "Busca en Hugging Face y elige un repositorio para ver qué cuantización funciona mejor aquí.",
+    "analyzing": "Leyendo la cabecera de cada cuantización…",
+    "headerOnly": "Los planes salen de la cabecera de cada archivo, leída con pequeñas peticiones por rangos; no se descarga nada más hasta que eliges un archivo.",
+    "openRepo": "Abrir en Hugging Face",
+    "openLicense": "Revisar la licencia en Hugging Face",
+    "gatedHelp": "Acepta la licencia en la página del modelo con tu cuenta y luego añade en Ajustes un token de Hugging Face con permiso de lectura.",
+    "nothingFits": "Ninguna cuantización de este modelo funciona bien en este equipo.",
+    "noQuants": "Este repositorio no tiene ningún modelo de texto GGUF completo.",
+    "recommended": "Recomendado",
+    "parts_one": "{{count}} archivo",
+    "parts_other": "{{count}} archivos",
+    "context": "{{value}} ctx",
+    "planFailed": "No se pudo leer la cabecera",
+    "planUnavailable": "Sin plan",
+    "inLibrary": "En la biblioteca",
+    "download": "Descargar",
+    "resume": "Reanudar",
+    "pause": "Pausar",
+    "discard": "Descartar",
+    "dismiss": "Cerrar",
+    "paused": "En pausa",
+    "downloadsTitle": "Descargas",
+    "downloaded": "{{id}} ya está en la biblioteca.",
+    "showInLibrary": "Ver en la biblioteca",
+    "table": {
+      "quant": "Cuantización",
+      "size": "Tamaño",
+      "quality": "Calidad",
+      "plan": "En este equipo",
+      "actions": "Acciones",
+      "speed": "Velocidad"
+    },
+    "progress": {
+      "checking": "Comprobando el espacio en disco",
+      "downloading": "Descargando",
+      "verifying": "Verificando SHA-256",
+      "done": "Listo",
+      "bytes": "{{received}} de {{total}}"
+    },
+    "quality": {
+      "original": {
+        "label": "Original",
+        "note": "Pesos sin cuantizar; el archivo más grande"
+      },
+      "nearOriginal": {
+        "label": "Casi original",
+        "note": "8 y 6 bits; muy cerca del original"
+      },
+      "high": {
+        "label": "Alta",
+        "note": "5 bits; pérdida pequeña"
+      },
+      "balanced": {
+        "label": "Equilibrada",
+        "note": "4 bits; el equilibrio habitual entre tamaño y calidad"
+      },
+      "low": {
+        "label": "Baja",
+        "note": "3 bits; pérdida apreciable"
+      },
+      "veryLow": {
+        "label": "Muy baja",
+        "note": "1 y 2 bits; solo si no cabe nada mayor"
+      },
+      "unknown": {
+        "label": "Desconocida",
+        "note": "Cuantización no reconocida"
+      }
+    },
+    "token": {
+      "title": "Token de Hugging Face",
+      "hint": "Solo hace falta para modelos restringidos. Se guarda en el llavero del sistema, nunca en un archivo, y solo se envía a Hugging Face.",
+      "label": "Token",
+      "replace": "Sustituir el token guardado",
+      "save": "Guardar token",
+      "remove": "Quitar token",
+      "saved": "Guardado en el llavero",
+      "none": "Sin token",
+      "failed": "El llavero del sistema no pudo guardar el token."
+    },
+    "errors": {
+      "rateLimited": "Hugging Face está limitando las peticiones. Vuelve a intentarlo en {{seconds}} segundos.",
+      "gated": "Este modelo está restringido: tu cuenta necesita acceso antes de poder descargarlo.",
+      "notFound": "Este modelo no existe en Hugging Face o es privado.",
+      "invalidToken": "Hugging Face rechazó el token guardado. Sustitúyelo en Ajustes.",
+      "http": "Hugging Face devolvió un error.",
+      "network": "No se pudo conectar con Hugging Face. Comprueba la conexión y vuelve a intentarlo.",
+      "invalidResponse": "Hugging Face envió una respuesta inesperada.",
+      "headerTooLarge": "La cabecera del modelo es demasiado grande para analizarla.",
+      "quantNotFound": "Esa cuantización ya no está en el repositorio.",
+      "diskSpace": "No hay suficiente espacio libre en disco para esta descarga.",
+      "checksumMismatch": "El archivo descargado no coincide con su suma de verificación publicada y se ha borrado. Vuelve a intentarlo.",
+      "busy": "Hay otra descarga en curso.",
+      "cancelled": "La descarga se ha pausado.",
+      "model": "No se pudo leer la cabecera del modelo.",
+      "plan": "No se pudo leer el hardware de este equipo.",
+      "library": "No se pudo añadir el modelo a la biblioteca.",
+      "keyring": "No se pudo leer el llavero del sistema.",
+      "settings": "No se pudieron leer los ajustes.",
+      "io": "No se pudo escribir el archivo.",
+      "unknown": "Algo ha fallado."
+    },
+    "reason": {
+      "fastest": "Recomendado: {{quant}} ({{status}}), el archivo más rápido que funciona aquí.",
+      "keepsSpeed": "Recomendado: {{quant}} ({{status}}), la mejor calidad que conserva el mayor contexto y al menos el {{min}}% de la velocidad del archivo más rápido.",
+      "balanced": "Recomendado: {{quant}} ({{status}}), la mejor calidad hasta {{ceiling}} que conserva el mayor contexto. Mide la velocidad de un modelo para valorar los archivos más grandes según su velocidad.",
+      "bestQuality": "Recomendado: {{quant}} ({{status}}), la mejor calidad que funciona aquí.",
+      "largestContext": "Recomendado: {{quant}} ({{status}}), el archivo que permite el mayor contexto."
+    },
+    "speedSource": "Las velocidades se estiman a partir de tus {{bandwidth}} GB/s medidos: en la CPU, la generación se ralentiza en proporción a los pesos leídos por token. Las diferencias de velocidad se estiman igual.",
+    "noSpeed": "Aún no se ha medido la velocidad en este equipo, así que no se muestran velocidades. Las diferencias de velocidad se estiman a partir de los pesos que lee cada archivo por token.",
+    "speed": "~{{value}} tok/s",
+    "tradeoff": {
+      "summary": "{{quant}} frente a {{other}}: {{parts}}.",
+      "quality": {
+        "higher": "más calidad",
+        "same": "misma calidad",
+        "lower": "menos calidad"
+      },
+      "faster": "un {{percent}}% más rápido",
+      "slower": "un {{percent}}% más lento",
+      "sameSpeed": "misma velocidad",
+      "context": "contexto de {{size}} en vez de {{other}}",
+      "sameContext": "mismo contexto ({{size}})"
+    },
+    "priority": {
+      "label": "Recomendar por",
+      "saveFailed": "No se pudo guardar la prioridad.",
+      "options": {
+        "speed": "Velocidad",
+        "balanced": "Equilibrio",
+        "quality": "Calidad",
+        "context": "Contexto"
+      },
+      "hints": {
+        "speed": "El archivo más rápido que funciona holgado",
+        "balanced": "Más calidad conservando el mayor contexto y casi toda la velocidad",
+        "quality": "La mejor calidad que funciona holgada",
+        "context": "El archivo que permite el mayor contexto"
+      }
     }
   }
 }

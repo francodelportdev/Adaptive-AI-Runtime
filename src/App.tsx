@@ -3,6 +3,7 @@ import { Sidebar } from "./components/Sidebar";
 import { BackendsProvider } from "./features/backends/BackendsProvider";
 import { BenchmarkProvider } from "./features/benchmark/BenchmarkProvider";
 import { ChatProvider } from "./features/chat/ChatProvider";
+import { DownloadsProvider } from "./features/hf/DownloadsProvider";
 import { RuntimeStatusCard } from "./features/runtime/components/RuntimeStatusCard";
 import { RuntimeProvider } from "./features/runtime/RuntimeProvider";
 import { ChatPage } from "./pages/ChatPage";
@@ -20,12 +21,14 @@ function App() {
       <BackendsProvider>
         <BenchmarkProvider>
           <ChatProvider>
-            <div className="flex h-full bg-bg text-ui text-text">
-              <Sidebar activePage={activePage} onNavigate={setActivePage} footer={<RuntimeStatusCard />} />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <ActivePage page={activePage} onNavigate={setActivePage} />
-              </main>
-            </div>
+            <DownloadsProvider>
+              <div className="flex h-full bg-bg text-ui text-text">
+                <Sidebar activePage={activePage} onNavigate={setActivePage} footer={<RuntimeStatusCard />} />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <ActivePage page={activePage} onNavigate={setActivePage} />
+                </main>
+              </div>
+            </DownloadsProvider>
           </ChatProvider>
         </BenchmarkProvider>
       </BackendsProvider>

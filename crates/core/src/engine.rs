@@ -13,10 +13,15 @@ use crate::benchmark::{
 };
 use crate::events::{Event, EventHandler};
 use crate::hardware::HardwareInfo;
-use crate::library::{LibraryError, ModelEntry, ModelLibrary};
+use crate::hf::{
+    self, AnalysisCache, DownloadPlan, DownloadProgress, HF_URL, HfClient, HfError,
+    PartialDownload, QuantPriority, RemoteModel, RepoPlans, RepoSummary,
+};
+use crate::library::{LibraryError, ModelEntry, ModelLibrary, Origin};
 use crate::paths::AppPaths;
 use crate::recommender::{
-    Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, tuning_key,
+    Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, current_budget,
+    tuning_key,
 };
 use crate::runtime::{
     BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, Keyring, LOCALHOST,
@@ -37,7 +42,32 @@ pub struct Engine {
     events: EventHandler,
     library: ModelLibrary,
     lock: ProcessLock,
+    hf_token: Arc<dyn SecretStore>,
+    // A token given for this process only, e.g. HF_TOKEN for the CLI
+    hf_token_override: std::sync::Mutex<Option<String>>,
+    hf_analyses: Arc<AnalysisCache>,
+    download: DownloadSlot,
 }
+
+// One download at a time, so they do not compete for bandwidth and disk
+#[derive(Default)]
+struct DownloadSlot {
+    active: std::sync::Mutex<Option<(watch::Sender<bool>, DownloadProgress)>>,
+}
+
+// Frees the slot however the download ends
+struct DownloadGuard<'a>(&'a DownloadSlot);
+
+impl Drop for DownloadGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.0.active.lock() {
+            *active = None;
+        }
+    }
+}
+
+// How many headers are read at once when planning a repo
+const PARALLEL_ANALYSES: usize = 4;
 
 impl Engine {
     // `tokio` is the runtime that reaps llama-server
@@ -48,7 +78,7 @@ impl Engine {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {
             settings: Arc::new(SettingsState::load(paths)),
-            secrets: Arc::new(Keyring),
+            secrets: Arc::new(Keyring::LOCAL_API_KEY),
             backends: BackendsState::load(paths, events.clone())?,
             runtime: RuntimeManager::new(events.clone(), tokio)?,
             profiles: ProfileCache::default(),
@@ -58,6 +88,10 @@ impl Engine {
             events,
             library: ModelLibrary::new(&paths.data),
             lock: ProcessLock::new(&paths.data),
+            hf_token: Arc::new(Keyring::HF_TOKEN),
+            hf_token_override: std::sync::Mutex::new(None),
+            hf_analyses: Arc::new(AnalysisCache::new(&paths.data)),
+            download: DownloadSlot::default(),
         })
     }
 
@@ -162,7 +196,13 @@ impl Engine {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            self.tuning.save(key, results.clone(), now)?;
+            let bytes_per_token = self
+                .profiles
+                .get_or_load(model)
+                .ok()
+                .map(|p| p.bytes_per_token);
+            self.tuning
+                .save(key, results.clone(), now, bytes_per_token)?;
         }
         Ok(ThreadBenchmark {
             best_threads,
@@ -391,6 +431,215 @@ impl Engine {
         let settings = Arc::clone(&self.settings);
         let secrets = Arc::clone(&self.secrets);
         with_keyring(move || settings.migrate_api_key(secrets.as_ref())).await
+    }
+
+    // Only whether one is stored: reading it would open the keyring
+    pub fn has_hf_token(&self) -> bool {
+        self.settings.current().is_ok_and(|s| s.has_hf_token)
+    }
+
+    pub async fn set_hf_token(&self, token: Option<String>) -> Result<(), RuntimeError> {
+        let settings = Arc::clone(&self.settings);
+        let secrets = Arc::clone(&self.hf_token);
+        with_keyring(move || settings.set_hf_token(token, secrets.as_ref())).await
+    }
+
+    // Used instead of the stored token, without saving it
+    pub fn override_hf_token(&self, token: Option<String>) {
+        if let Ok(mut current) = self.hf_token_override.lock() {
+            *current = token.filter(|t| !t.trim().is_empty());
+        }
+    }
+
+    async fn hf_client(&self) -> Result<HfClient, HfError> {
+        let given = self.hf_token_override.lock().ok().and_then(|t| t.clone());
+        let token = match given {
+            Some(token) => Some(token),
+            None if self.has_hf_token() => {
+                let settings = Arc::clone(&self.settings);
+                let secrets = Arc::clone(&self.hf_token);
+                with_keyring(move || settings.hf_token(secrets.as_ref())).await?
+            }
+            None => None,
+        };
+        HfClient::new(HF_URL, token)
+    }
+
+    pub async fn hf_search(&self, query: &str) -> Result<Vec<RepoSummary>, HfError> {
+        self.hf_client().await?.search(query).await
+    }
+
+    // Reads the header of every quantization over Range requests and plans each one for
+    // this machine. Nothing is downloaded beyond the headers, and results are cached
+    pub fn quant_priority(&self) -> QuantPriority {
+        self.settings
+            .current()
+            .map(|s| s.quant_priority)
+            .unwrap_or_default()
+    }
+
+    pub fn set_quant_priority(&self, priority: QuantPriority) -> Result<(), RuntimeError> {
+        self.settings.set_quant_priority(priority)
+    }
+
+    // `priority` overrides the saved one for this call
+    pub async fn hf_plans(
+        &self,
+        repo: &str,
+        priority: Option<QuantPriority>,
+    ) -> Result<RepoPlans, HfError> {
+        let priority = priority.unwrap_or_else(|| self.quant_priority());
+        let client = self.hf_client().await?;
+        let info = client.repo(repo).await?;
+        let quants = hf::group_quants(&info.files);
+        let limit = Arc::new(tokio::sync::Semaphore::new(PARALLEL_ANALYSES));
+        let handle = tokio::runtime::Handle::current();
+        let tasks: Vec<_> = quants
+            .iter()
+            .map(|quant| {
+                let (client, handle, limit) = (client.clone(), handle.clone(), Arc::clone(&limit));
+                let cache = Arc::clone(&self.hf_analyses);
+                let (repo, revision) = (info.id.clone(), info.revision.clone());
+                let files = quant.files.clone();
+                tokio::spawn(async move {
+                    let Some(first) = files.first() else {
+                        return Err(HfError::InvalidResponse("no files".into()));
+                    };
+                    let key = AnalysisCache::key(&repo, &revision, first);
+                    if let Some(model) = cache.get(&key) {
+                        return Ok(model);
+                    }
+                    let _permit = limit
+                        .acquire_owned()
+                        .await
+                        .map_err(|e| HfError::Network(e.to_string()))?;
+                    let model: RemoteModel = spawn_blocking(move || {
+                        hf::analyze_remote(&client, &handle, &repo, &revision, &files)
+                    })
+                    .await
+                    .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+                    cache.insert(key, model.clone());
+                    Ok(model)
+                })
+            })
+            .collect();
+        let mut models = Vec::with_capacity(tasks.len());
+        for task in tasks {
+            models.push(
+                task.await
+                    .map_err(|e| HfError::Io(std::io::Error::other(e)))?,
+            );
+        }
+        let backend = self.plan_backend().await;
+        let tuning = self.tuning.clone();
+        let budget =
+            spawn_blocking(move || current_budget(&HardwareInfo::collect(), backend, &tuning))
+                .await
+                .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+        Ok(hf::plan_quants(&info, quants, models, &budget, priority))
+    }
+
+    // Downloads one quantization of a repo into the models folder and adds it to the library
+    pub async fn hf_download(&self, repo: &str, quant: &str) -> Result<ModelEntry, HfError> {
+        let client = self.hf_client().await?;
+        let info = client.repo(repo).await?;
+        let found = hf::group_quants(&info.files)
+            .into_iter()
+            .find(|q| q.quant.eq_ignore_ascii_case(quant))
+            .ok_or_else(|| HfError::QuantNotFound {
+                repo: info.id.clone(),
+                quant: quant.to_owned(),
+            })?;
+        let plan = DownloadPlan {
+            repo: info.id,
+            revision: info.revision,
+            quant: found.quant,
+            files: found.files,
+        };
+        self.run_download(client, plan).await
+    }
+
+    // Continues an unfinished download from the commit it started with
+    pub async fn hf_resume(&self, id: &str) -> Result<ModelEntry, HfError> {
+        let plan = hf::partial_plan(self.library.dir(), id)
+            .ok_or_else(|| HfError::NotFound(id.to_owned()))?;
+        let client = self.hf_client().await?;
+        self.run_download(client, plan).await
+    }
+
+    async fn run_download(
+        &self,
+        client: HfClient,
+        plan: DownloadPlan,
+    ) -> Result<ModelEntry, HfError> {
+        let (sender, mut cancel) = watch::channel(false);
+        let idle = DownloadProgress {
+            id: plan.id(),
+            repo: plan.repo.clone(),
+            quant: plan.quant.clone(),
+            phase: hf::DownloadPhase::Checking,
+            received_bytes: 0,
+            total_bytes: plan.total_bytes(),
+        };
+        {
+            let mut active = self.download.active.lock().map_err(|_| HfError::Busy)?;
+            if active.is_some() {
+                return Err(HfError::Busy);
+            }
+            *active = Some((sender, idle));
+        }
+        let _guard = DownloadGuard(&self.download);
+        let on_progress = |progress: &DownloadProgress| {
+            if let Ok(mut active) = self.download.active.lock()
+                && let Some((_, current)) = active.as_mut()
+            {
+                *current = progress.clone();
+            }
+            (self.events)(Event::DownloadProgress(progress));
+        };
+        let first = hf::download(
+            &client,
+            self.library.dir(),
+            &plan,
+            &mut cancel,
+            &on_progress,
+        )
+        .await?;
+        let origin = Origin {
+            repo: plan.repo,
+            revision: plan.revision,
+            quant: plan.quant,
+        };
+        Ok(self.library.record_download(&first, origin)?)
+    }
+
+    pub fn hf_active_download(&self) -> Option<DownloadProgress> {
+        let active = self.download.active.lock().ok()?;
+        active.as_ref().map(|(_, progress)| progress.clone())
+    }
+
+    // Stops the running download; its parts are kept for a later resume
+    pub fn hf_cancel_download(&self) {
+        if let Ok(active) = self.download.active.lock()
+            && let Some((sender, _)) = active.as_ref()
+        {
+            sender.send_replace(true);
+        }
+    }
+
+    pub fn hf_partial_downloads(&self) -> Vec<PartialDownload> {
+        let active = self.hf_active_download().map(|p| p.id);
+        hf::list_partials(self.library.dir())
+            .into_iter()
+            .filter(|p| Some(&p.id) != active.as_ref())
+            .collect()
+    }
+
+    pub fn hf_discard_download(&self, id: &str) -> Result<(), HfError> {
+        if self.hf_active_download().is_some_and(|p| p.id == id) {
+            return Err(HfError::Busy);
+        }
+        hf::discard(self.library.dir(), id)
     }
 
     pub async fn status(&self) -> RuntimeStatus {

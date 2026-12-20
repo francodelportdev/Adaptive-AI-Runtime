@@ -1,0 +1,534 @@
+use std::fmt;
+use std::time::Duration;
+
+use reqwest::header::{AUTHORIZATION, HeaderMap, RANGE, RETRY_AFTER};
+use reqwest::{RequestBuilder, Response, StatusCode};
+use serde::{Deserialize, Deserializer, Serialize};
+
+use super::error::HfError;
+
+pub const HF_URL: &str = "https://huggingface.co";
+const SEARCH_LIMIT: u32 = 30;
+const MAX_ERROR_CHARS: usize = 300;
+const USER_AGENT: &str = concat!("adaptive-ai-runtime/", env!("CARGO_PKG_VERSION"));
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Gate {
+    #[default]
+    Open,
+    // Access is granted right after accepting the license
+    Auto,
+    // The authors review each request
+    Manual,
+}
+
+impl<'de> Deserialize<'de> for Gate {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(s) if s == "manual" => Self::Manual,
+            serde_json::Value::String(_) | serde_json::Value::Bool(true) => Self::Auto,
+            _ => Self::Open,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct CardData {
+    #[serde(default, deserialize_with = "license")]
+    license: Option<String>,
+}
+
+// Usually a string, sometimes a list
+fn license<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(s) => Some(s),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .next()
+            .map(str::to_owned),
+        _ => None,
+    })
+}
+
+fn license_of(card: Option<&CardData>, tags: &[String]) -> Option<String> {
+    card.and_then(|c| c.license.clone()).or_else(|| {
+        tags.iter()
+            .find_map(|t| t.strip_prefix("license:"))
+            .map(str::to_owned)
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSummary {
+    id: String,
+    #[serde(default)]
+    downloads: u64,
+    #[serde(default)]
+    likes: u64,
+    #[serde(default)]
+    gated: Gate,
+    #[serde(default)]
+    last_modified: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    card_data: Option<CardData>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoSummary {
+    pub id: String,
+    pub downloads: u64,
+    pub likes: u64,
+    pub license: Option<String>,
+    pub gated: Gate,
+    pub last_modified: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawSibling {
+    rfilename: String,
+    size: Option<u64>,
+    lfs: Option<RawLfs>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawLfs {
+    sha256: String,
+    size: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRepo {
+    id: String,
+    sha: String,
+    #[serde(default)]
+    downloads: u64,
+    #[serde(default)]
+    likes: u64,
+    #[serde(default)]
+    gated: Gate,
+    #[serde(default)]
+    tags: Vec<String>,
+    card_data: Option<CardData>,
+    #[serde(default)]
+    siblings: Vec<RawSibling>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoFile {
+    // Path inside the repo, e.g. "Q4_K_M/model-00001-of-00002.gguf"
+    pub path: String,
+    pub size_bytes: u64,
+    // From Git LFS; None for small files kept in Git
+    pub sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoInfo {
+    pub id: String,
+    // Commit the files belong to; downloads are pinned to it
+    pub revision: String,
+    pub downloads: u64,
+    pub likes: u64,
+    pub license: Option<String>,
+    pub gated: Gate,
+    pub url: String,
+    pub files: Vec<RepoFile>,
+}
+
+pub fn parse_search(json: &str) -> Result<Vec<RepoSummary>, HfError> {
+    let raw: Vec<RawSummary> =
+        serde_json::from_str(json).map_err(|e| HfError::InvalidResponse(e.to_string()))?;
+    Ok(raw
+        .into_iter()
+        .map(|r| RepoSummary {
+            license: license_of(r.card_data.as_ref(), &r.tags),
+            id: r.id,
+            downloads: r.downloads,
+            likes: r.likes,
+            gated: r.gated,
+            last_modified: r.last_modified,
+        })
+        .collect())
+}
+
+pub fn parse_repo(json: &str, base: &str) -> Result<RepoInfo, HfError> {
+    let raw: RawRepo =
+        serde_json::from_str(json).map_err(|e| HfError::InvalidResponse(e.to_string()))?;
+    Ok(RepoInfo {
+        license: license_of(raw.card_data.as_ref(), &raw.tags),
+        url: format!("{base}/{}", raw.id),
+        files: raw
+            .siblings
+            .into_iter()
+            .map(|s| RepoFile {
+                size_bytes: s.lfs.as_ref().map(|l| l.size).or(s.size).unwrap_or(0),
+                sha256: s.lfs.map(|l| l.sha256.to_lowercase()),
+                path: s.rfilename,
+            })
+            .collect(),
+        id: raw.id,
+        revision: raw.sha,
+        downloads: raw.downloads,
+        likes: raw.likes,
+        gated: raw.gated,
+    })
+}
+
+#[derive(Clone)]
+pub struct HfClient {
+    http: reqwest::Client,
+    base: String,
+    token: Option<String>,
+}
+
+// Never prints the token
+impl fmt::Debug for HfClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HfClient")
+            .field("base", &self.base)
+            .field("token", &self.token.as_ref().map(|_| "<set>"))
+            .finish()
+    }
+}
+
+impl HfClient {
+    // `base` is HF_URL except in tests
+    pub fn new(base: &str, token: Option<String>) -> Result<Self, HfError> {
+        let http = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(60))
+            .build()?;
+        Ok(Self {
+            http,
+            base: base.trim_end_matches('/').to_owned(),
+            token: token.filter(|t| !t.trim().is_empty()),
+        })
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    // reqwest drops the Authorization header when a redirect leaves the host, so the token
+    // never reaches the CDN that serves the files
+    fn get(&self, url: &str) -> RequestBuilder {
+        let request = self.http.get(url);
+        match &self.token {
+            Some(token) => request.header(AUTHORIZATION, format!("Bearer {token}")),
+            None => request,
+        }
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<RepoSummary>, HfError> {
+        let limit = SEARCH_LIMIT.to_string();
+        let mut params: Vec<(&str, &str)> = vec![
+            ("filter", "gguf"),
+            ("pipeline_tag", "text-generation"),
+            ("sort", "downloads"),
+            ("direction", "-1"),
+            ("limit", &limit),
+        ];
+        if !query.trim().is_empty() {
+            params.push(("search", query.trim()));
+        }
+        for field in [
+            "downloads",
+            "likes",
+            "gated",
+            "cardData",
+            "lastModified",
+            "tags",
+        ] {
+            params.push(("expand[]", field));
+        }
+        let response = self
+            .get(&format!(
+                "{}/api/models?{}",
+                self.base,
+                query_string(&params)
+            ))
+            .send()
+            .await?;
+        let response = self.check(response, None).await?;
+        parse_search(&response.text().await?)
+    }
+
+    pub async fn repo(&self, repo: &str) -> Result<RepoInfo, HfError> {
+        let mut params: Vec<(&str, &str)> = vec![("blobs", "true")];
+        for field in [
+            "siblings",
+            "sha",
+            "gated",
+            "cardData",
+            "downloads",
+            "likes",
+            "tags",
+        ] {
+            params.push(("expand[]", field));
+        }
+        let response = self
+            .get(&format!(
+                "{}/api/models/{}?{}",
+                self.base,
+                repo_path(repo)?,
+                query_string(&params)
+            ))
+            .send()
+            .await?;
+        let response = self.check(response, Some(repo)).await?;
+        parse_repo(&response.text().await?, &self.base)
+    }
+
+    pub fn file_url(&self, repo: &str, revision: &str, path: &str) -> Result<String, HfError> {
+        let path: Vec<String> = path.split('/').map(encode_segment).collect();
+        Ok(format!(
+            "{}/{}/resolve/{}/{}",
+            self.base,
+            repo_path(repo)?,
+            encode_segment(revision),
+            path.join("/")
+        ))
+    }
+
+    // Bytes from `start` to the end, or to `end` inclusive
+    pub async fn get_range(
+        &self,
+        repo: &str,
+        url: &str,
+        start: u64,
+        end: Option<u64>,
+    ) -> Result<Response, HfError> {
+        let range = match end {
+            Some(end) => format!("bytes={start}-{end}"),
+            None => format!("bytes={start}-"),
+        };
+        let response = self.get(url).header(RANGE, range).send().await?;
+        self.check(response, Some(repo)).await
+    }
+
+    async fn check(&self, response: Response, repo: Option<&str>) -> Result<Response, HfError> {
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        let headers = response.headers().clone();
+        let body = response.text().await.unwrap_or_default();
+        Err(error_for(
+            status,
+            &headers,
+            &body,
+            repo,
+            &self.base,
+            self.token.is_some(),
+        ))
+    }
+}
+
+pub fn error_for(
+    status: StatusCode,
+    headers: &HeaderMap,
+    body: &str,
+    repo: Option<&str>,
+    base: &str,
+    has_token: bool,
+) -> HfError {
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let code = header("x-error-code").unwrap_or_default();
+    let repo_name = repo.unwrap_or_default().to_owned();
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        return HfError::RateLimited {
+            retry_after_secs: retry_after(headers),
+        };
+    }
+    if code == "GatedRepo" {
+        return HfError::Gated {
+            url: format!("{base}/{repo_name}"),
+            repo: repo_name,
+        };
+    }
+    // Hugging Face answers 401 for missing repos, so a missing repo looks like a bad token
+    match status {
+        StatusCode::NOT_FOUND => return HfError::NotFound(repo_name),
+        StatusCode::UNAUTHORIZED if code == "RepoNotFound" || !has_token => {
+            return HfError::NotFound(repo_name);
+        }
+        StatusCode::UNAUTHORIZED => return HfError::InvalidToken,
+        _ => {}
+    }
+    let message = header("x-error-message")
+        .map(str::to_owned)
+        .unwrap_or_else(|| body.trim().chars().take(MAX_ERROR_CHARS).collect());
+    HfError::Http {
+        status: status.as_u16(),
+        message,
+    }
+}
+
+// `RateLimit: "api";r=0;t=120` gives the seconds until the window resets
+fn retry_after(headers: &HeaderMap) -> Option<u64> {
+    let from_rate_limit = headers
+        .get("ratelimit")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| {
+            v.split(';')
+                .find_map(|part| part.trim().strip_prefix("t="))
+                .and_then(|t| t.parse().ok())
+        });
+    from_rate_limit.or_else(|| {
+        headers
+            .get(RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok())
+    })
+}
+
+// Repo ids are "owner/name" with a limited character set; anything else is refused
+fn repo_path(repo: &str) -> Result<String, HfError> {
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    match repo.split_once('/') {
+        Some((owner, name)) if valid(owner) && valid(name) => Ok(format!("{owner}/{name}")),
+        _ => Err(HfError::NotFound(repo.to_owned())),
+    }
+}
+
+fn query_string(params: &[(&str, &str)]) -> String {
+    params
+        .iter()
+        .map(|(key, value)| format!("{}={}", encode_segment(key), encode_segment(value)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+fn encode_segment(segment: &str) -> String {
+    let mut encoded = String::with_capacity(segment.len());
+    for byte in segment.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use reqwest::header::HeaderValue;
+
+    use super::*;
+
+    #[test]
+    fn parses_search_results() {
+        let results = parse_search(include_str!("fixtures/search.json")).expect("search");
+        assert_eq!(results.len(), 3);
+        assert_eq!(results[0].id, "Qwen/Qwen3-4B-GGUF");
+        assert_eq!(results[0].downloads, 1_234_559);
+        assert_eq!(results[0].license.as_deref(), Some("apache-2.0"));
+        assert_eq!(results[0].gated, Gate::Open);
+    }
+
+    #[test]
+    fn parses_repo_files_with_checksums() {
+        let repo = parse_repo(include_str!("fixtures/repo-qwen3-4b.json"), HF_URL).expect("repo");
+        assert_eq!(repo.revision, "bc640142c66e1fdd12af0bd68f40445458f3869b");
+        assert_eq!(repo.url, "https://huggingface.co/Qwen/Qwen3-4B-GGUF");
+        let q4 = repo
+            .files
+            .iter()
+            .find(|f| f.path == "Qwen3-4B-Q4_K_M.gguf")
+            .expect("Q4_K_M");
+        assert_eq!(q4.size_bytes, 2_497_280_256);
+        assert_eq!(
+            q4.sha256.as_deref(),
+            Some("7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5")
+        );
+        let license = repo
+            .files
+            .iter()
+            .find(|f| f.path == "LICENSE")
+            .expect("LICENSE");
+        assert_eq!(license.sha256, None);
+
+        let gated = parse_repo(include_str!("fixtures/repo-gated.json"), HF_URL).expect("repo");
+        assert_eq!(gated.gated, Gate::Manual);
+        assert_eq!(gated.license.as_deref(), Some("gemma"));
+    }
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(*name, HeaderValue::from_str(value).expect("value"));
+        }
+        map
+    }
+
+    #[test]
+    fn maps_hugging_face_errors() {
+        let error = |status: u16, pairs: &[(&'static str, &str)], has_token: bool| {
+            error_for(
+                StatusCode::from_u16(status).expect("status"),
+                &headers(pairs),
+                "Invalid username or password.",
+                Some("org/model"),
+                HF_URL,
+                has_token,
+            )
+        };
+        assert!(matches!(
+            error(429, &[("ratelimit", "\"api\";r=0;t=232")], false),
+            HfError::RateLimited {
+                retry_after_secs: Some(232)
+            }
+        ));
+        assert!(matches!(
+            error(429, &[("retry-after", "30")], false),
+            HfError::RateLimited {
+                retry_after_secs: Some(30)
+            }
+        ));
+        assert!(matches!(
+            error(401, &[("x-error-code", "GatedRepo")], false),
+            HfError::Gated { url, .. } if url == "https://huggingface.co/org/model"
+        ));
+        assert!(matches!(error(401, &[], false), HfError::NotFound(_)));
+        assert!(matches!(error(401, &[], true), HfError::InvalidToken));
+        assert!(matches!(
+            error(401, &[("x-error-code", "RepoNotFound")], true),
+            HfError::NotFound(_)
+        ));
+        assert!(matches!(
+            error(500, &[], false),
+            HfError::Http { status: 500, .. }
+        ));
+    }
+
+    #[test]
+    fn builds_safe_urls() {
+        let client = HfClient::new(HF_URL, Some("secret".into())).expect("client");
+        assert_eq!(
+            client
+                .file_url("Qwen/Qwen3-4B-GGUF", "main", "Q4 K/a b.gguf")
+                .expect("url"),
+            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Q4%20K/a%20b.gguf"
+        );
+        assert!(client.file_url("../etc", "main", "x").is_err());
+        assert!(client.file_url("a/b/c", "main", "x").is_err());
+        assert!(!format!("{client:?}").contains("secret"));
+    }
+}

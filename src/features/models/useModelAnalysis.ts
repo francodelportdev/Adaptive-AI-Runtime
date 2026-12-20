@@ -10,6 +10,7 @@ interface ModelAnalysisState {
   loading: boolean;
   error: AnalysisError | null;
   selectAndAnalyze: () => Promise<void>;
+  analyzePath: (path: string) => Promise<void>;
 }
 
 function isModelError(error: unknown): error is ModelError {
@@ -29,16 +30,7 @@ export function useModelAnalysis(): ModelAnalysisState {
   const [error, setError] = useState<AnalysisError | null>(null);
   const requestId = useRef(0);
 
-  const selectAndAnalyze = useCallback(async () => {
-    let path: string | null;
-    try {
-      path = await pickModelFile();
-    } catch (err: unknown) {
-      setError(toAnalysisError(err));
-      return;
-    }
-    if (path === null) return;
-
+  const analyzePath = useCallback(async (path: string) => {
     const id = ++requestId.current;
     setLoading(true);
     setError(null);
@@ -55,5 +47,16 @@ export function useModelAnalysis(): ModelAnalysisState {
     }
   }, []);
 
-  return { data, loading, error, selectAndAnalyze };
+  const selectAndAnalyze = useCallback(async () => {
+    let path: string | null;
+    try {
+      path = await pickModelFile();
+    } catch (err: unknown) {
+      setError(toAnalysisError(err));
+      return;
+    }
+    if (path !== null) await analyzePath(path);
+  }, [analyzePath]);
+
+  return { data, loading, error, selectAndAnalyze, analyzePath };
 }

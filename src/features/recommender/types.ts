@@ -61,6 +61,10 @@ export interface Plan {
   threads: number | null;
   // False when the count is only a rule of thumb
   threadsMeasured: boolean;
+  // Generation speed on the CPU, from a measured bandwidth
+  estimatedTokensPerSecond: number | null;
+  // Weights read per generated token: less than the file for mixture-of-experts models
+  bytesPerToken: number;
   requiresClosingApps: boolean;
   weightsFromFileSize: boolean;
   memory: { ram: RamUsage; vram: VramUsage | null };

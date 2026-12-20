@@ -7,10 +7,11 @@ use std::sync::Arc;
 
 use adaptive_runtime_core::benchmark::ThreadBenchmark;
 use adaptive_runtime_core::hardware::HardwareInfo;
+use adaptive_runtime_core::hf::{HfError, QuantPriority};
 use adaptive_runtime_core::recommender::Plan;
 use adaptive_runtime_core::{AppPaths, Engine, Event};
 use adaptive_runtime_server::{DEFAULT_HOST, DEFAULT_PORT, LocalServer, ServerConfig};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use tokio::runtime::Runtime;
 
@@ -54,6 +55,14 @@ enum Command {
         #[arg(long = "cors-origin", value_name = "ORIGIN")]
         cors_origins: Vec<String>,
     },
+    /// Find, plan and download GGUF models from Hugging Face
+    Hf {
+        #[command(subcommand)]
+        command: HfCommand,
+        /// Token for gated repos; the one saved in the app is used when omitted
+        #[arg(long, global = true, env = "HF_TOKEN", hide_env_values = true)]
+        token: Option<String>,
+    },
     /// Manage the models the local API can serve
     Models {
         #[command(subcommand)]
@@ -67,6 +76,52 @@ enum ModelsCommand {
     List,
     /// Register a GGUF file stored elsewhere, without copying it
     Add { path: PathBuf },
+}
+
+#[derive(Debug, Subcommand)]
+enum HfCommand {
+    /// Search text-generation GGUF repos, most downloaded first, and print them as JSON
+    Search {
+        #[arg(required = true, num_args = 1..)]
+        query: Vec<String>,
+    },
+    /// Read each quantization's header (not the weights) and print its plan for this machine,
+    /// with a recommendation for each priority
+    Plan {
+        repo: String,
+        /// Which recommendation to mark; the one saved in the app when omitted
+        #[arg(long, value_enum)]
+        priority: Option<Priority>,
+    },
+    /// Download a quantization into the models folder; the recommended one when omitted.
+    /// Ctrl+C pauses it, and running the command again resumes it
+    Pull {
+        repo: String,
+        #[arg(long, value_name = "QUANT")]
+        quant: Option<String>,
+        /// Picks the quantization when --quant is omitted
+        #[arg(long, value_enum, conflicts_with = "quant")]
+        priority: Option<Priority>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Priority {
+    Speed,
+    Balanced,
+    Quality,
+    Context,
+}
+
+impl From<Priority> for QuantPriority {
+    fn from(priority: Priority) -> Self {
+        match priority {
+            Priority::Speed => Self::Speed,
+            Priority::Balanced => Self::Balanced,
+            Priority::Quality => Self::Quality,
+            Priority::Context => Self::Context,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -95,6 +150,7 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
             api_key,
             cors_origins,
         }),
+        Command::Hf { command, token } => hf(command, token),
         Command::Models { command } => {
             let (_tokio, engine) = engine()?;
             match command {
@@ -117,9 +173,74 @@ fn engine() -> Result<(Runtime, Engine), Box<dyn Error>> {
 
 // Goes to stderr, so stdout stays valid JSON
 fn print_progress(event: Event<'_>) {
-    if let Event::BenchmarkProgress(progress) = event {
-        eprintln!("run {} of {}", progress.completed + 1, progress.total);
+    match event {
+        Event::BenchmarkProgress(progress) => {
+            eprintln!("run {} of {}", progress.completed + 1, progress.total);
+        }
+        Event::DownloadProgress(progress) => {
+            let percent = progress
+                .received_bytes
+                .saturating_mul(100)
+                .checked_div(progress.total_bytes)
+                .unwrap_or(0);
+            eprint!(
+                "\r{:?}: {percent}% ({} of {} MB)   ",
+                progress.phase,
+                progress.received_bytes / 1_000_000,
+                progress.total_bytes / 1_000_000
+            );
+        }
+        _ => {}
     }
+}
+
+fn hf(command: HfCommand, token: Option<String>) -> Result<(), Box<dyn Error>> {
+    let (tokio, engine) = engine()?;
+    engine.override_hf_token(token);
+    tokio.block_on(async {
+        match command {
+            HfCommand::Search { query } => print_json(&engine.hf_search(&query.join(" ")).await?),
+            HfCommand::Plan { repo, priority } => {
+                print_json(&engine.hf_plans(&repo, priority.map(Into::into)).await?)
+            }
+            HfCommand::Pull {
+                repo,
+                quant,
+                priority,
+            } => {
+                let quant = match quant {
+                    Some(quant) => quant,
+                    None => {
+                        let plans = engine.hf_plans(&repo, priority.map(Into::into)).await?;
+                        if let Some(error) = plans.access_error {
+                            return Err(error.into());
+                        }
+                        let quant = plans
+                            .recommended
+                            .ok_or("no quantization fits this machine; pick one with --quant")?;
+                        eprintln!("Recommended quantization: {quant}");
+                        quant
+                    }
+                };
+                let download = engine.hf_download(&repo, &quant);
+                tokio::pin!(download);
+                let entry = tokio::select! {
+                    entry = &mut download => entry,
+                    _ = tokio::signal::ctrl_c() => {
+                        engine.hf_cancel_download();
+                        download.await
+                    }
+                };
+                eprintln!();
+                match entry {
+                    Err(HfError::Cancelled) => {
+                        Err("paused; run the same command again to resume".into())
+                    }
+                    entry => print_json(&entry?),
+                }
+            }
+        }
+    })
 }
 
 fn serve(config: ServerConfig) -> Result<(), Box<dyn Error>> {
@@ -204,6 +325,46 @@ mod tests {
         assert!(matches!(
             parse(&["bench", "m.gguf"]),
             Ok(Command::Bench { threads: None, .. })
+        ));
+        assert!(matches!(
+            parse(&["hf", "search", "Qwen3", "4B", "GGUF"]),
+            Ok(Command::Hf { command: HfCommand::Search { query }, .. }) if query.len() == 3
+        ));
+        assert!(matches!(
+            parse(&["hf", "pull", "Qwen/Qwen3-4B-GGUF", "--quant", "Q4_K_M"]),
+            Ok(Command::Hf {
+                command: HfCommand::Pull { quant: Some(_), .. },
+                ..
+            })
+        ));
+        assert!(matches!(
+            parse(&["hf", "plan", "org/model", "--priority", "context"]),
+            Ok(Command::Hf {
+                command: HfCommand::Plan {
+                    priority: Some(Priority::Context),
+                    ..
+                },
+                ..
+            })
+        ));
+        assert!(
+            parse(&[
+                "hf",
+                "pull",
+                "org/model",
+                "--quant",
+                "Q8_0",
+                "--priority",
+                "speed"
+            ])
+            .is_err()
+        );
+        assert!(matches!(
+            parse(&["hf", "plan", "org/model"]),
+            Ok(Command::Hf {
+                command: HfCommand::Plan { .. },
+                ..
+            })
         ));
     }
 }

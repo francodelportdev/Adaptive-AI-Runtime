@@ -19,3 +19,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Hashing a multi-GB download is CPU-bound; unoptimized it is slower than the network
+[profile.dev.package.sha2]
+opt-level = 3

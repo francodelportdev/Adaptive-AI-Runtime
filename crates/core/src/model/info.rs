@@ -22,6 +22,9 @@ pub struct ModelInfo {
     pub key_length: Option<u64>,
     pub value_length: Option<u64>,
     pub vocab_size: Option<u64>,
+    // Mixture-of-experts models: experts per layer, and how many each token uses
+    pub expert_count: Option<u64>,
+    pub expert_used_count: Option<u64>,
     pub tensor_count: usize,
 }
 
@@ -74,6 +77,8 @@ impl ModelInfo {
                     .get("tokenizer.ggml.tokens")
                     .and_then(MetadataValue::array_len)
             }),
+            expert_count: arch_u64("expert_count"),
+            expert_used_count: arch_u64("expert_used_count"),
             tensor_count: header.tensors.len(),
             architecture,
         }

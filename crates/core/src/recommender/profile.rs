@@ -4,7 +4,8 @@ use super::RecommendError;
 use super::ggml::tensor_bytes;
 
 // Everything the planner needs to know about a model's memory use
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ModelProfile {
     pub layer_bytes: Vec<u64>,
     pub non_layer_bytes: u64,
@@ -13,6 +14,9 @@ pub struct ModelProfile {
     pub kv_bytes_per_token_per_layer: u64,
     pub max_context: Option<u64>,
     pub file_size_bytes: u64,
+    // Weights read to generate one token: all of them, except that a mixture-of-experts
+    // model only reads the experts each token is routed to
+    pub bytes_per_token: u64,
     // True when sizes come from the file size because a tensor type is unknown
     pub weights_from_file_size: bool,
 }
@@ -45,6 +49,7 @@ impl ModelProfile {
         let mut output_bytes = None;
         let mut token_embd_bytes = None;
         let mut weights_from_file_size = false;
+        let mut expert_bytes = 0u64;
 
         for tensor in &model.tensors {
             let Some(bytes) = tensor
@@ -54,6 +59,9 @@ impl ModelProfile {
                 weights_from_file_size = true;
                 break;
             };
+            if is_expert_tensor(&tensor.name) {
+                expert_bytes = expert_bytes.saturating_add(bytes);
+            }
             match layer_index(&tensor.name).and_then(|i| layer_bytes.get_mut(i)) {
                 Some(slot) => *slot = slot.saturating_add(bytes),
                 None => {
@@ -78,7 +86,22 @@ impl ModelProfile {
             non_layer_bytes = info.file_size_bytes - per_layer * layers;
         }
 
+        let total = layer_bytes
+            .iter()
+            .fold(non_layer_bytes, |acc, &b| acc.saturating_add(b));
+        let bytes_per_token = match (info.expert_count, info.expert_used_count) {
+            (Some(experts), Some(used))
+                if experts > 0 && used <= experts && !weights_from_file_size =>
+            {
+                let inactive =
+                    expert_bytes as u128 * u128::from(experts - used) / u128::from(experts);
+                total.saturating_sub(u64::try_from(inactive).unwrap_or(u64::MAX))
+            }
+            _ => total,
+        };
+
         Ok(Self {
+            bytes_per_token,
             layer_bytes,
             non_layer_bytes,
             output_bytes,
@@ -92,6 +115,12 @@ impl ModelProfile {
 
 const OUTPUT_TENSOR: &str = "output.weight";
 const TOKEN_EMBD_TENSOR: &str = "token_embd.weight";
+
+// Routed experts are stacked in tensors such as "blk.0.ffn_up_exps.weight"; shared experts
+// ("_shexp") run for every token
+fn is_expert_tensor(name: &str) -> bool {
+    name.contains("_exps.")
+}
 
 // "blk.12.attn_q.weight" -> 12
 fn layer_index(name: &str) -> Option<usize> {
@@ -130,8 +159,40 @@ mod tests {
             key_length: None,
             value_length: None,
             vocab_size: None,
+            expert_count: None,
+            expert_used_count: None,
             tensor_count: 0,
         }
+    }
+
+    #[test]
+    fn counts_only_the_used_experts_per_token() {
+        let path = std::env::temp_dir().join(format!("moe-{}.gguf", std::process::id()));
+        std::fs::write(&path, crate::model::GgufBuilder::moe().build()).expect("write");
+        let model = crate::model::load(&path).expect("load");
+        std::fs::remove_file(&path).expect("clean");
+        let profile = ModelProfile::from_parsed(&model).expect("profile");
+
+        const KIB: u64 = 1024;
+        let embd = 128 * 256 * 4;
+        let attention = 2 * 64 * KIB;
+        let experts = 2 * 3 * 512 * KIB;
+        assert_eq!(profile.total_weight_bytes(), embd + attention + experts);
+        // 2 of 8 experts per token
+        assert_eq!(profile.bytes_per_token, embd + attention + experts / 4);
+    }
+
+    #[test]
+    fn reads_every_weight_of_a_dense_model() {
+        let model = ParsedModel {
+            info: info(Some(1), 0),
+            tensors: vec![
+                tensor("blk.0.attn_q.weight", &[256, 256], 0),
+                tensor("blk.0.ffn_up_shexp.weight", &[256, 256], 0),
+            ],
+        };
+        let profile = ModelProfile::from_parsed(&model).expect("profile");
+        assert_eq!(profile.bytes_per_token, profile.total_weight_bytes());
     }
 
     #[test]

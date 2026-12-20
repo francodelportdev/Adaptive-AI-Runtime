@@ -160,6 +160,14 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
             text={plan.threads === null}
           />
         </dl>
+        {plan.estimatedTokensPerSecond !== null && (
+          <p className="text-xs text-muted">
+            {t("recommendation.estimatedSpeed", {
+              speed: formatSpeed(plan.estimatedTokensPerSecond, locale),
+              bytes: formatBytes(plan.bytesPerToken, locale),
+            })}
+          </p>
+        )}
         <ThreadTuning
           modelPath={modelPath}
           measured={plan.threadsMeasured}

@@ -82,6 +82,15 @@ pub struct TuningKey {
     pub model: ModelKey,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeasuredBandwidth {
+    pub bytes_per_second: f64,
+    // Weights the measured model reads per token
+    pub bytes_per_token: u64,
+    pub tokens_per_second: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Record {
@@ -89,6 +98,9 @@ struct Record {
     key: TuningKey,
     measured_at_unix: u64,
     results: Vec<BenchmarkResult>,
+    // Weights read per generated token; older records only have the file size
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bytes_per_token: Option<u64>,
 }
 
 // Read from disk every time, because the app and the CLI share the file
@@ -118,11 +130,42 @@ impl TuningStore {
         fastest(&record.results).copied()
     }
 
+    // Memory bandwidth implied by the latest CPU-only measurement on this machine and backend.
+    // Generating a token reads every weight once, so bytes per second is about
+    // model size times tokens per second
+    pub fn bandwidth(
+        &self,
+        machine: &MachineKey,
+        backend: &BackendKey,
+    ) -> Option<MeasuredBandwidth> {
+        self.load()
+            .iter()
+            .filter(|r| r.key.machine == *machine && r.key.backend == *backend)
+            .filter_map(|r| {
+                let best = fastest(&r.results).filter(|b| b.gpu_layers == 0)?;
+                Some((
+                    r.measured_at_unix,
+                    r.bytes_per_token.unwrap_or(r.key.model.size_bytes),
+                    best.generation_tokens_per_second,
+                ))
+            })
+            .filter(|(_, size, speed)| *size > 0 && *speed > 0.0)
+            .max_by_key(|(at, _, _)| *at)
+            .map(
+                |(_, bytes_per_token, tokens_per_second)| MeasuredBandwidth {
+                    bytes_per_second: bytes_per_token as f64 * tokens_per_second,
+                    bytes_per_token,
+                    tokens_per_second,
+                },
+            )
+    }
+
     pub fn save(
         &self,
         key: TuningKey,
         results: Vec<BenchmarkResult>,
         measured_at_unix: u64,
+        bytes_per_token: Option<u64>,
     ) -> io::Result<()> {
         let mut records = self.load();
         records.retain(|r| r.key != key);
@@ -130,6 +173,7 @@ impl TuningStore {
             key,
             measured_at_unix,
             results,
+            bytes_per_token,
         });
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
@@ -173,6 +217,44 @@ mod tests {
     }
 
     #[test]
+    fn derives_bandwidth_from_the_latest_cpu_measurement() {
+        let dir = std::env::temp_dir().join(format!("bandwidth-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = TuningStore::new(&dir);
+        let old = key(16, 1, 4_000_000_000);
+        let new = key(16, 1, 2_000_000_000);
+        store
+            .save(old.clone(), vec![result(4, 5.0)], 10, None)
+            .expect("save");
+        store
+            .save(new.clone(), vec![result(2, 8.0), result(4, 10.0)], 20, None)
+            .expect("save");
+        store
+            .save(key(32, 1, 1_000_000_000), vec![result(4, 99.0)], 30, None)
+            .expect("save");
+        let measured = store
+            .bandwidth(&new.machine, &new.backend)
+            .expect("bandwidth");
+        assert_eq!(measured.bytes_per_token, 2_000_000_000);
+        assert!((measured.bytes_per_second - 20e9).abs() < 1.0);
+        // A MoE measurement counts the bytes it read per token, not its file size
+        let moe = key(16, 1, 9_000_000_000);
+        store
+            .save(moe.clone(), vec![result(4, 10.0)], 40, Some(3_000_000_000))
+            .expect("save");
+        let measured = store
+            .bandwidth(&moe.machine, &moe.backend)
+            .expect("bandwidth");
+        assert!((measured.bytes_per_second - 30e9).abs() < 1.0);
+        assert!(
+            store
+                .bandwidth(&new.machine, &key(16, 2, 1).backend)
+                .is_none()
+        );
+        fs::remove_dir_all(dir).expect("clean");
+    }
+
+    #[test]
     fn keeps_one_result_per_machine_backend_and_model() {
         let dir = std::env::temp_dir().join(format!("tuning-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -181,14 +263,14 @@ mod tests {
         assert_eq!(threads(&key(16, 1, 5)), None);
 
         let results = vec![result(2, 5.0), result(4, 6.0)];
-        store.save(key(16, 1, 5), results, 0).expect("save");
+        store.save(key(16, 1, 5), results, 0, None).expect("save");
         assert_eq!(threads(&key(16, 1, 5)), Some(4));
         for other in [key(8, 1, 5), key(16, 2, 5), key(16, 1, 6)] {
             assert_eq!(threads(&other), None);
         }
 
         let newer = vec![result(2, 7.0), result(4, 6.0)];
-        store.save(key(16, 1, 5), newer, 1).expect("save");
+        store.save(key(16, 1, 5), newer, 1, None).expect("save");
         assert_eq!(threads(&key(16, 1, 5)), Some(2));
         assert_eq!(store.load().len(), 1);
 

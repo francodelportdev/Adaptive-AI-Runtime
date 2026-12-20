@@ -3,7 +3,14 @@ import type { BackendCatalog, BackendRegistry } from "../features/backends/types
 import type { BackendComparison, ThreadBenchmark } from "../features/benchmark/types";
 import type { LocalApiSettings, LocalApiStatus } from "../features/localApi/types";
 import type { HardwareInfo } from "../features/hardware/types";
-import type { ModelAnalysis } from "../features/models/types";
+import type {
+  DownloadProgress,
+  PartialDownload,
+  QuantPriority,
+  RepoPlans,
+  RepoSummary,
+} from "../features/hf/types";
+import type { ModelAnalysis, ModelEntry } from "../features/models/types";
 import type { Plan } from "../features/recommender/types";
 import type {
   BackendInfo,
@@ -42,6 +49,20 @@ export interface Commands {
     result: null;
   };
   cancel_chat: { args: undefined; result: null };
+  list_models: { args: undefined; result: ModelEntry[] };
+  remove_model: { args: { id: string }; result: boolean };
+  hf_search: { args: { query: string }; result: RepoSummary[] };
+  hf_plans: { args: { repo: string }; result: RepoPlans };
+  hf_download: { args: { repo: string; quant: string }; result: ModelEntry };
+  hf_resume: { args: { id: string }; result: ModelEntry };
+  hf_cancel_download: { args: undefined; result: null };
+  hf_active_download: { args: undefined; result: DownloadProgress | null };
+  hf_partial_downloads: { args: undefined; result: PartialDownload[] };
+  hf_discard_download: { args: { id: string }; result: null };
+  get_hf_token_status: { args: undefined; result: boolean };
+  set_hf_token: { args: { token: string | null }; result: boolean };
+  get_quant_priority: { args: undefined; result: QuantPriority };
+  set_quant_priority: { args: { priority: QuantPriority }; result: null };
 }
 
 type CommandName = keyof Commands & string;

@@ -11,6 +11,7 @@ const STATE_EVENT: &str = "runtime-state";
 const LOG_EVENT: &str = "runtime-log";
 const INSTALL_EVENT: &str = "backend-install";
 const BENCHMARK_EVENT: &str = "benchmark-progress";
+const DOWNLOAD_EVENT: &str = "hf-download";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -65,7 +66,21 @@ pub fn run() {
             commands::chat_send,
             commands::cancel_chat,
             commands::get_local_api,
-            commands::set_local_api
+            commands::set_local_api,
+            commands::list_models,
+            commands::remove_model,
+            commands::hf_search,
+            commands::hf_plans,
+            commands::hf_download,
+            commands::hf_resume,
+            commands::hf_cancel_download,
+            commands::hf_active_download,
+            commands::hf_partial_downloads,
+            commands::hf_discard_download,
+            commands::get_hf_token_status,
+            commands::set_hf_token,
+            commands::get_quant_priority,
+            commands::set_quant_priority
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -91,6 +106,7 @@ fn forward_events(app: AppHandle) -> EventHandler {
             Event::RuntimeLog(line) => app.emit(LOG_EVENT, line),
             Event::InstallProgress(progress) => app.emit(INSTALL_EVENT, progress),
             Event::BenchmarkProgress(progress) => app.emit(BENCHMARK_EVENT, progress),
+            Event::DownloadProgress(progress) => app.emit(DOWNLOAD_EVENT, progress),
         };
     })
 }

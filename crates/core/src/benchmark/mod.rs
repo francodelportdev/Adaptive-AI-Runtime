@@ -13,7 +13,7 @@ use crate::hardware::CpuInfo;
 pub use error::BenchmarkError;
 pub use output::{BenchmarkResult, fastest};
 pub use runner::{BenchmarkRequest, run};
-pub use store::{BackendKey, MachineKey, ModelKey, TuningKey, TuningStore};
+pub use store::{BackendKey, MachineKey, MeasuredBandwidth, ModelKey, TuningKey, TuningStore};
 
 // Smaller differences are within the noise of a short benchmark
 const SIMILAR_SPEED_PERCENT: f64 = 5.0;

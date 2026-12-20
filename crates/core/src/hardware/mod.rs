@@ -11,7 +11,7 @@ pub use cpu::CpuInfo;
 pub use gpu::{CudaSupport, GpuInfo, GpuMemoryType, GpuSource, GpuVendor};
 pub use memory::{MemoryInfo, SwapInfo};
 pub use power::PowerInfo;
-pub use storage::DiskInfo;
+pub use storage::{DiskInfo, free_space};
 
 #[derive(Debug, thiserror::Error)]
 pub enum HardwareError {

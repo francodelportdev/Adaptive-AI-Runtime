@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::backends::InstallProgress;
 use crate::benchmark::BenchmarkProgress;
+use crate::hf::DownloadProgress;
 use crate::runtime::{LogLine, RuntimeStatus};
 
 pub enum Event<'a> {
@@ -9,6 +10,7 @@ pub enum Event<'a> {
     RuntimeLog(&'a LogLine),
     InstallProgress(&'a InstallProgress),
     BenchmarkProgress(&'a BenchmarkProgress),
+    DownloadProgress(&'a DownloadProgress),
 }
 
 // Called from background tasks, so it must not block
