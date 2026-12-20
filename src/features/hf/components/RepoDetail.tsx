@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert } from "../../../components/Alert";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { formatParameterCount } from "../../../lib/format";
 import { openHuggingFace } from "../../../lib/openLink";
-import { invokeCommand } from "../../../lib/tauri";
+import { getErrorMessage, invokeCommand } from "../../../lib/tauri";
 import type { ModelEntry } from "../../models/types";
 import { useDownloads } from "../DownloadsProvider";
 import { toHfError } from "../errors";
-import type { HfError, RepoPlans } from "../types";
+import type { HfError, QuantPriority, RepoPlans } from "../types";
 import { HfErrorAlert } from "./HfErrorAlert";
+import { PrioritySelector } from "./PrioritySelector";
 import { QuantTable } from "./QuantTable";
+import { RecommendationText } from "./RecommendationText";
 
 interface RepoDetailProps {
   repo: string;
@@ -23,6 +26,17 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
   const { active, partials, download, resume } = useDownloads();
   const [plans, setPlans] = useState<RepoPlans | null>(null);
   const [error, setError] = useState<HfError | null>(null);
+  const [chosenPriority, setChosenPriority] = useState<QuantPriority | null>(null);
+  const [priorityError, setPriorityError] = useState<string | null>(null);
+
+  // Saved right away, so it applies to the next repo and the CLI too
+  const choosePriority = (next: QuantPriority) => {
+    setChosenPriority(next);
+    setPriorityError(null);
+    invokeCommand("set_quant_priority", { priority: next }).catch((err: unknown) =>
+      setPriorityError(getErrorMessage(err) ?? ""),
+    );
+  };
 
   useEffect(() => {
     let current = true;
@@ -61,7 +75,8 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
     plans.parameterCount === null ? null : formatParameterCount(plans.parameterCount, locale),
     t("hf.downloads", { value: compact.format(plans.downloads) }),
   ].filter((d) => d !== null);
-  const recommended = plans.quants.find((q) => q.quant === plans.recommended);
+  const priority = chosenPriority ?? plans.priority;
+  const recommendation = plans.recommendations[priority];
 
   const start = (quant: string) => {
     const partial = partials.find((p) => p.repo === repo && p.quant === quant);
@@ -83,25 +98,15 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
       </div>
 
       {plans.accessError && <HfErrorAlert error={plans.accessError} />}
+      {priorityError !== null && <Alert message={t("hf.priority.saveFailed")} detail={priorityError} />}
       {!plans.accessError && plans.quants.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <p className="text-text-soft">
-            {recommended && plans.reason
-              ? plans.reason.kind === "keepsSpeed"
-                ? t("hf.reason.keepsSpeed", {
-                    quant: recommended.quant,
-                    status: t(`recommendation.status.${plans.reason.status}`),
-                    share: plans.reason.speedSharePercent,
-                    min: plans.reason.minSpeedSharePercent,
-                    fastest: plans.reason.fastest,
-                  })
-                : t("hf.reason.balanced", {
-                    quant: recommended.quant,
-                    status: t(`recommendation.status.${plans.reason.status}`),
-                    ceiling: plans.reason.ceiling,
-                  })
-              : t("hf.nothingFits")}
-          </p>
+        <div className="flex flex-col gap-3">
+          <PrioritySelector value={priority} onChange={choosePriority} />
+          {recommendation ? (
+            <RecommendationText recommendation={recommendation} />
+          ) : (
+            <p className="text-text-soft">{t("hf.nothingFits")}</p>
+          )}
           <p className="text-xs text-muted">
             {plans.bandwidth
               ? t("hf.speedSource", {
@@ -118,7 +123,7 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
       ) : (
         <QuantTable
           quants={plans.quants}
-          recommended={plans.recommended}
+          recommended={recommendation?.quant ?? null}
           downloaded={downloaded}
           paused={paused}
           busy={active !== null}

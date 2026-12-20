@@ -12,7 +12,9 @@ use serde::Serialize;
 use serde::ser::SerializeStruct;
 
 use crate::backends;
-use crate::benchmark::{BackendKey, MachineKey, ModelKey, TuningKey, TuningStore};
+use crate::benchmark::{
+    BackendKey, MachineKey, MeasuredBandwidth, ModelKey, TuningKey, TuningStore,
+};
 use crate::hardware::HardwareInfo;
 use crate::model::{self, ModelError};
 
@@ -66,7 +68,7 @@ struct CachedProfile {
 }
 
 impl ProfileCache {
-    fn get_or_load(&self, path: &Path) -> Result<Arc<ModelProfile>, RecommendError> {
+    pub(crate) fn get_or_load(&self, path: &Path) -> Result<Arc<ModelProfile>, RecommendError> {
         let metadata = std::fs::metadata(path).map_err(ModelError::from)?;
         let size = metadata.len();
         let modified = metadata.modified().ok();
@@ -113,12 +115,13 @@ pub fn build_plan(
     // Hardware is re-read every time because free RAM and VRAM change
     let hardware = HardwareInfo::collect();
     let mut budget = MemoryBudget::from_hardware(&hardware)?;
-    budget.measured_threads = tuning_key(&hardware, backend.key, path)
+    budget.measured_threads = tuning_key(&hardware, backend.key.clone(), path)
         .and_then(|key| tuning.best(&key))
         .map(|best| MeasuredThreads {
             threads: best.threads,
             tokens_per_second: best.generation_tokens_per_second,
         });
+    budget.measured_bandwidth = measured_bandwidth(&hardware, backend.key.as_ref(), tuning);
     if !backend.supports_gpu {
         budget = budget.for_cpu_only_backend(backends::suggested_gpu_variant(&hardware.gpus));
     }
@@ -132,13 +135,23 @@ pub fn build_plan(
 pub fn current_budget(
     hardware: &HardwareInfo,
     backend: PlanBackend,
+    tuning: &TuningStore,
 ) -> Result<MemoryBudget, RecommendError> {
-    let budget = MemoryBudget::from_hardware(hardware)?;
+    let mut budget = MemoryBudget::from_hardware(hardware)?;
+    budget.measured_bandwidth = measured_bandwidth(hardware, backend.key.as_ref(), tuning);
     Ok(if backend.supports_gpu {
         budget
     } else {
         budget.for_cpu_only_backend(backends::suggested_gpu_variant(&hardware.gpus))
     })
+}
+
+fn measured_bandwidth(
+    hardware: &HardwareInfo,
+    backend: Option<&BackendKey>,
+    tuning: &TuningStore,
+) -> Option<MeasuredBandwidth> {
+    tuning.bandwidth(&MachineKey::from_hardware(hardware)?, backend?)
 }
 
 pub fn tuning_key(

@@ -20,15 +20,22 @@ Vision projectors (`mmproj`) and incomplete splits are left out.
 
 ## Recommendation
 
-Quants are ranked by a quality order per quantization type (`QUALITY_ORDER` in `hf/quants.rs`), not by file size, so a Q3_K_M file that is slightly larger than a Q4_0 one still ranks below it.
+Quants are ranked by a quality order per quantization type (`QUALITY_ORDER` in `hf/quants.rs`), not by file size. A Q3_K_M file that is slightly larger than a Q4_0 one still ranks below it.
 
-Generating text on the CPU is limited by memory bandwidth: every token reads all the weights once, so speed falls in proportion to the file size. A Q8_0 file can be about half as fast as Q4_K_M for a small quality gain.
+Generating text on the CPU is limited by memory bandwidth: every token reads the weights it uses once, so speed falls in proportion to the **bytes read per token**. For a dense model that is all the weights. For a mixture-of-experts model (GGUF keys `{arch}.expert_count` and `{arch}.expert_used_count`), it is the non-expert weights plus the expert tensors (`*_exps`) × used / total, from the real tensor sizes. The same figure is used for local files and Hugging Face files, and is saved with each speed measurement.
 
-- **With a speed measurement** (Models → plan → measure) on this machine and backend, the effective bandwidth is the measured model's size × its generation tok/s. Each quant's speed is then estimated as bandwidth ÷ its size, and shown as "estimated from your measured X GB/s". The recommendation is the best quality that runs comfortably and keeps at least `MIN_SPEED_SHARE` (70%) of the speed of the fastest comfortable quant.
-- **Without a measurement**, no speed is shown. The recommendation is the best quality that runs comfortably, up to `BALANCED_CEILING` (Q5_K_M), the usual balance.
-- When nothing runs comfortably, the same rule applies to the quants that fit tightly.
+With a speed measurement on this machine and backend, the effective bandwidth is the measured model's bytes per token × its generation tok/s. Each plan then shows an estimated speed: bandwidth ÷ its bytes per token, labeled "estimated from your measured X GB/s". Without a measurement, no speed is shown. Relative speed differences between quants are still estimated from the bytes per token.
 
-The plan states which rule picked the recommendation. Speeds are only estimated for CPU plans. For mixture-of-experts models they are pessimistic, because only the active experts are read for each token.
+The recommendation follows a priority chosen in the Discover view and saved in the settings (`quantPriority`). The CLI takes `--priority`.
+
+| Priority | Picks, among the quants that run comfortably |
+| --- | --- |
+| Speed | The fastest (fewest bytes per token) |
+| Balanced (default) | Among those that keep the largest comfortable context: the best quality that keeps `MIN_SPEED_SHARE` (70%) of the fastest one's speed when a measurement exists, or else the best quality up to `BALANCED_CEILING` (Q5_K_M) |
+| Quality | The best quality |
+| Context | The largest context; quality breaks ties |
+
+When nothing runs comfortably, the same rules apply to the quants that fit tightly. Equal quality types prefer the smaller file. Each recommendation states its rule and its trade-off against the balanced choice (the balanced one against the fastest), for example "Q8_0 against Q5_0: higher quality, 34% slower, context 16K instead of 32K".
 
 ## Quality notes
 

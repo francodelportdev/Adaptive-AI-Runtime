@@ -16,8 +16,8 @@ pub use download::{
 };
 pub use error::HfError;
 pub use plans::{
-    BALANCED_CEILING, MIN_SPEED_SHARE, QuantPlan, RecommendationReason, RepoPlans, plan_quants,
-    recommend_quant,
+    BALANCED_CEILING, Comparison, MIN_SPEED_SHARE, QuantPlan, QuantPriority, Recommendation,
+    Recommendations, RepoPlans, Rule, Tradeoff, plan_quants, recommend_all,
 };
 pub use quants::{QualityTier, QuantFiles, group_quants, quality_rank, quality_tier, quant_name};
 pub use range::{MAX_HEADER_BYTES, RangeReader};

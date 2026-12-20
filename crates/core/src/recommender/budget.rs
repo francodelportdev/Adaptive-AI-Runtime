@@ -1,3 +1,4 @@
+use crate::benchmark::MeasuredBandwidth;
 use crate::hardware::{GpuMemoryType, HardwareInfo};
 
 use super::RecommendError;
@@ -22,6 +23,8 @@ pub struct MemoryBudget {
     pub gpu: GpuBudget,
     pub threads: Option<usize>,
     pub measured_threads: Option<MeasuredThreads>,
+    // Memory bandwidth implied by a speed measurement on this machine and backend
+    pub measured_bandwidth: Option<MeasuredBandwidth>,
     // Active energy preference, when it slows the CPU down
     pub power_saving: Option<&'static str>,
 }
@@ -96,6 +99,7 @@ impl MemoryBudget {
             gpu,
             threads: hardware.cpu.as_ref().and_then(|cpu| cpu.physical_cores),
             measured_threads: None,
+            measured_bandwidth: None,
             power_saving: hardware
                 .power
                 .as_ref()

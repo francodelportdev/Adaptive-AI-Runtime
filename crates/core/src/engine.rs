@@ -8,14 +8,14 @@ use tokio::task::spawn_blocking;
 use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
 use crate::benchmark::{
     self, BackendBenchmark, BackendComparison, BackendKey, BenchmarkError, BenchmarkProgress,
-    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, MachineKey, SlotGuard, ThreadBenchmark,
-    TuningStore, fastest, normalize_threads, thread_candidates,
+    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, SlotGuard, ThreadBenchmark, TuningStore,
+    fastest, normalize_threads, thread_candidates,
 };
 use crate::events::{Event, EventHandler};
 use crate::hardware::HardwareInfo;
 use crate::hf::{
     self, AnalysisCache, DownloadPlan, DownloadProgress, HF_URL, HfClient, HfError,
-    PartialDownload, RemoteModel, RepoPlans, RepoSummary,
+    PartialDownload, QuantPriority, RemoteModel, RepoPlans, RepoSummary,
 };
 use crate::library::{LibraryError, ModelEntry, ModelLibrary, Origin};
 use crate::paths::AppPaths;
@@ -196,7 +196,13 @@ impl Engine {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            self.tuning.save(key, results.clone(), now)?;
+            let bytes_per_token = self
+                .profiles
+                .get_or_load(model)
+                .ok()
+                .map(|p| p.bytes_per_token);
+            self.tuning
+                .save(key, results.clone(), now, bytes_per_token)?;
         }
         Ok(ThreadBenchmark {
             best_threads,
@@ -465,7 +471,24 @@ impl Engine {
 
     // Reads the header of every quantization over Range requests and plans each one for
     // this machine. Nothing is downloaded beyond the headers, and results are cached
-    pub async fn hf_plans(&self, repo: &str) -> Result<RepoPlans, HfError> {
+    pub fn quant_priority(&self) -> QuantPriority {
+        self.settings
+            .current()
+            .map(|s| s.quant_priority)
+            .unwrap_or_default()
+    }
+
+    pub fn set_quant_priority(&self, priority: QuantPriority) -> Result<(), RuntimeError> {
+        self.settings.set_quant_priority(priority)
+    }
+
+    // `priority` overrides the saved one for this call
+    pub async fn hf_plans(
+        &self,
+        repo: &str,
+        priority: Option<QuantPriority>,
+    ) -> Result<RepoPlans, HfError> {
+        let priority = priority.unwrap_or_else(|| self.quant_priority());
         let client = self.hf_client().await?;
         let info = client.repo(repo).await?;
         let quants = hf::group_quants(&info.files);
@@ -509,17 +532,11 @@ impl Engine {
         }
         let backend = self.plan_backend().await;
         let tuning = self.tuning.clone();
-        let (budget, bandwidth) = spawn_blocking(move || {
-            let hardware = HardwareInfo::collect();
-            // Speeds are only estimated from a measurement on this machine and backend
-            let bandwidth = MachineKey::from_hardware(&hardware)
-                .zip(backend.key.clone())
-                .and_then(|(machine, key)| tuning.bandwidth(&machine, &key));
-            current_budget(&hardware, backend).map(|budget| (budget, bandwidth))
-        })
-        .await
-        .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
-        Ok(hf::plan_quants(&info, quants, models, &budget, bandwidth))
+        let budget =
+            spawn_blocking(move || current_budget(&HardwareInfo::collect(), backend, &tuning))
+                .await
+                .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+        Ok(hf::plan_quants(&info, quants, models, &budget, priority))
     }
 
     // Downloads one quantization of a repo into the models folder and adds it to the library

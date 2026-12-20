@@ -1,38 +1,36 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::analysis::RemoteModel;
 use super::client::{Gate, RepoInfo};
 use super::error::HfError;
 use super::quants::{QualityTier, QuantFiles, quality_rank};
 use crate::benchmark::MeasuredBandwidth;
-use crate::recommender::{DeviceMode, MemoryBudget, Plan, PlanStatus, recommend};
+use crate::recommender::{MemoryBudget, Plan, PlanStatus, recommend};
 
-// Generation on the CPU is bound by memory bandwidth, so its speed falls with the file size.
-// A higher-quality quant is recommended only while it keeps this share of the speed of the
-// fastest quant that runs as well
+// Generation on the CPU is bound by memory bandwidth, so its speed falls with the bytes read
+// per token. The balanced choice moves to a higher-quality quant only while it keeps this
+// share of the speed of the fastest quant that runs as well
 pub const MIN_SPEED_SHARE: f64 = 0.7;
-// Without a measured speed, the recommendation stops at the usual size and quality balance
+// Without a measured speed, the balanced choice stops at the usual size and quality balance
 pub const BALANCED_CEILING: &str = "Q5_K_M";
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    tag = "kind"
-)]
-pub enum RecommendationReason {
-    // The best quality that keeps MIN_SPEED_SHARE of the fastest quant's estimated speed
-    KeepsSpeed {
-        status: PlanStatus,
-        fastest: String,
-        speed_share_percent: u8,
-        min_speed_share_percent: u8,
-    },
-    // No measured speed: the best quality up to BALANCED_CEILING
-    Balanced {
-        status: PlanStatus,
-        ceiling: String,
-    },
+// What the user cares about most when picking a quant; saved in the settings
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QuantPriority {
+    // The fastest quant that runs comfortably
+    Speed,
+    // The best quality that keeps the largest comfortable context and most of the speed
+    #[default]
+    Balanced,
+    // The best quality that runs comfortably
+    Quality,
+    // The quant that allows the largest context
+    Context,
+}
+
+impl QuantPriority {
+    pub const ALL: [Self; 4] = [Self::Speed, Self::Balanced, Self::Quality, Self::Context];
 }
 
 #[derive(Debug, Serialize)]
@@ -40,15 +38,93 @@ pub enum RecommendationReason {
 pub struct QuantPlan {
     pub quant: String,
     pub quality: QualityTier,
-    pub size_bytes: u64,
-    pub file_count: usize,
     // Higher is better; see `quality_rank`
     pub quality_rank: u8,
+    pub size_bytes: u64,
+    pub file_count: usize,
+    // Weights read per generated token: less than the file for mixture-of-experts models
+    pub bytes_per_token: Option<u64>,
     // Only on the CPU and with a measured bandwidth
     pub estimated_tokens_per_second: Option<f64>,
     // None when the header could not be read
     pub plan: Option<Plan>,
     pub error: Option<HfError>,
+}
+
+impl QuantPlan {
+    fn bytes_read(&self) -> u64 {
+        self.bytes_per_token.unwrap_or(self.size_bytes).max(1)
+    }
+
+    fn context(&self) -> u64 {
+        self.plan.as_ref().map_or(0, |p| p.context_size)
+    }
+}
+
+// Which rule picked a recommendation
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
+pub enum Rule {
+    Fastest,
+    // Among the quants with the largest context: the best quality keeping MIN_SPEED_SHARE
+    KeepsSpeed { min_speed_share_percent: u8 },
+    // Among the quants with the largest context, without a measured speed: the best quality
+    // up to BALANCED_CEILING
+    Balanced { ceiling: String },
+    BestQuality,
+    LargestContext,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Comparison {
+    Higher,
+    Same,
+    Lower,
+}
+
+// What the recommendation gains and loses against another choice
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tradeoff {
+    pub compared_to: String,
+    pub quality: Comparison,
+    // Estimated from the bytes read per token; negative is slower
+    pub speed_change_percent: i32,
+    pub context_size: u64,
+    pub compared_context_size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recommendation {
+    pub quant: String,
+    pub status: PlanStatus,
+    pub rule: Rule,
+    pub tradeoff: Option<Tradeoff>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Recommendations {
+    pub speed: Option<Recommendation>,
+    pub balanced: Option<Recommendation>,
+    pub quality: Option<Recommendation>,
+    pub context: Option<Recommendation>,
+}
+
+impl Recommendations {
+    pub fn get(&self, priority: QuantPriority) -> Option<&Recommendation> {
+        match priority {
+            QuantPriority::Speed => self.speed.as_ref(),
+            QuantPriority::Balanced => self.balanced.as_ref(),
+            QuantPriority::Quality => self.quality.as_ref(),
+            QuantPriority::Context => self.context.as_ref(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -65,8 +141,11 @@ pub struct RepoPlans {
     pub parameter_count: Option<u64>,
     // From smallest to largest
     pub quants: Vec<QuantPlan>,
+    // One per priority, so changing it needs no new request
+    pub recommendations: Recommendations,
+    // The saved priority and its choice
+    pub priority: QuantPriority,
     pub recommended: Option<String>,
-    pub reason: Option<RecommendationReason>,
     // Measured on this machine and backend; speeds are estimated from it
     pub bandwidth: Option<MeasuredBandwidth>,
     // Set when no header could be read, e.g. a gated repo without access
@@ -90,7 +169,7 @@ pub fn plan_quants(
     quants: Vec<QuantFiles>,
     models: Vec<Result<RemoteModel, HfError>>,
     budget: &MemoryBudget,
-    bandwidth: Option<MeasuredBandwidth>,
+    priority: QuantPriority,
 ) -> RepoPlans {
     let mut access_error = None;
     let mut architecture = None;
@@ -99,26 +178,25 @@ pub fn plan_quants(
         .into_iter()
         .zip(models)
         .map(|(quant, model)| {
-            let (plan, error) = match model {
+            let (plan, error, bytes_per_token) = match model {
                 Ok(model) => {
                     architecture = architecture.take().or(model.architecture);
                     parameter_count = parameter_count.or(model.parameter_count);
-                    (Some(recommend(&model.profile, budget)), None)
+                    let bytes = model.profile.bytes_per_token;
+                    (Some(recommend(&model.profile, budget)), None, Some(bytes))
                 }
                 Err(error) if is_repo_wide(&error) => {
                     access_error.get_or_insert(error);
-                    (None, None)
+                    (None, None, None)
                 }
-                Err(error) => (None, Some(error)),
+                Err(error) => (None, Some(error), None),
             };
-            let estimated_tokens_per_second = plan
-                .as_ref()
-                .filter(|p| p.device_mode == DeviceMode::Cpu && quant.size_bytes > 0)
-                .and(bandwidth)
-                .map(|b| b.bytes_per_second / quant.size_bytes as f64);
             QuantPlan {
                 quality_rank: quality_rank(&quant.quant),
-                estimated_tokens_per_second,
+                estimated_tokens_per_second: plan
+                    .as_ref()
+                    .and_then(|p| p.estimated_tokens_per_second),
+                bytes_per_token,
                 quality: quant.quality,
                 size_bytes: quant.size_bytes,
                 file_count: quant.files.len(),
@@ -132,11 +210,12 @@ pub fn plan_quants(
     if plans.iter().any(|q| q.plan.is_some()) {
         access_error = access_error.filter(|e| matches!(e, HfError::Gated { .. }));
     }
-    let choice = recommend_quant(&plans);
+    let recommendations = recommend_all(&plans);
     RepoPlans {
-        recommended: choice.as_ref().map(|(quant, _)| quant.clone()),
-        reason: choice.map(|(_, reason)| reason),
-        bandwidth,
+        recommended: recommendations.get(priority).map(|r| r.quant.clone()),
+        recommendations,
+        priority,
+        bandwidth: budget.measured_bandwidth,
         id: repo.id.clone(),
         revision: repo.revision.clone(),
         url: repo.url.clone(),
@@ -151,63 +230,111 @@ pub fn plan_quants(
     }
 }
 
-fn best(candidates: Vec<&QuantPlan>) -> Option<&QuantPlan> {
-    candidates.into_iter().max_by(|a, b| {
+// Higher quality first; equal types prefer the smaller, faster file
+fn best<'a>(candidates: impl Iterator<Item = &'a QuantPlan>) -> Option<&'a QuantPlan> {
+    candidates.max_by(|a, b| {
         a.quality_rank
             .cmp(&b.quality_rank)
-            .then(b.size_bytes.cmp(&a.size_bytes))
+            .then(b.bytes_read().cmp(&a.bytes_read()))
     })
 }
 
-// The best quality type among the quants that run comfortably, or else tightly. With speed
-// estimates it must keep MIN_SPEED_SHARE of the fastest one's speed; without them it stops at
-// BALANCED_CEILING. Equal types prefer the smaller, faster file
-pub fn recommend_quant(plans: &[QuantPlan]) -> Option<(String, RecommendationReason)> {
+// Applies a priority to the quants that run comfortably, or else to those that fit tightly
+fn choose(plans: &[QuantPlan], priority: QuantPriority) -> Option<(&QuantPlan, PlanStatus, Rule)> {
     for status in [PlanStatus::Comfortable, PlanStatus::Tight] {
         let runs: Vec<&QuantPlan> = plans
             .iter()
             .filter(|q| q.plan.as_ref().is_some_and(|p| p.status == status))
             .collect();
-        if runs.is_empty() {
+        let Some(fastest) = runs.iter().copied().min_by(|a, b| {
+            a.bytes_read()
+                .cmp(&b.bytes_read())
+                .then(b.quality_rank.cmp(&a.quality_rank))
+        }) else {
             continue;
-        }
-        let fastest = runs
-            .iter()
-            .filter_map(|q| q.estimated_tokens_per_second.map(|speed| (q, speed)))
-            .max_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((fastest, top)) = fastest {
-            let keeps = |q: &&QuantPlan| {
-                q.estimated_tokens_per_second
-                    .is_none_or(|speed| speed >= top * MIN_SPEED_SHARE)
-            };
-            let chosen = best(runs.iter().copied().filter(keeps).collect())?;
-            let share = chosen.estimated_tokens_per_second.map_or(1.0, |s| s / top);
-            return Some((
-                chosen.quant.clone(),
-                RecommendationReason::KeepsSpeed {
-                    status,
-                    fastest: fastest.quant.clone(),
-                    speed_share_percent: percent(share),
-                    min_speed_share_percent: percent(MIN_SPEED_SHARE),
-                },
-            ));
-        }
-        let ceiling = quality_rank(BALANCED_CEILING);
-        let balanced: Vec<&QuantPlan> = runs
-            .iter()
-            .copied()
-            .filter(|q| q.quality_rank <= ceiling)
-            .collect();
-        let chosen = best(if balanced.is_empty() { runs } else { balanced })?;
-        return Some((
-            chosen.quant.clone(),
-            RecommendationReason::Balanced {
-                status,
-                ceiling: BALANCED_CEILING.to_owned(),
-            },
-        ));
+        };
+        let largest_context = runs.iter().map(|q| q.context()).max().unwrap_or(0);
+        let chosen = match priority {
+            QuantPriority::Speed => (fastest, Rule::Fastest),
+            QuantPriority::Quality => (best(runs.iter().copied())?, Rule::BestQuality),
+            QuantPriority::Context => {
+                let widest = runs
+                    .iter()
+                    .copied()
+                    .filter(|q| q.context() == largest_context);
+                (best(widest)?, Rule::LargestContext)
+            }
+            QuantPriority::Balanced => {
+                let widest = runs
+                    .iter()
+                    .copied()
+                    .filter(|q| q.context() == largest_context);
+                if runs.iter().any(|q| q.estimated_tokens_per_second.is_some()) {
+                    let limit = fastest.bytes_read() as f64 / MIN_SPEED_SHARE;
+                    let quick = widest.filter(|q| q.bytes_read() as f64 <= limit);
+                    let rule = Rule::KeepsSpeed {
+                        min_speed_share_percent: percent(MIN_SPEED_SHARE),
+                    };
+                    (best(quick)?, rule)
+                } else {
+                    let ceiling = quality_rank(BALANCED_CEILING);
+                    let widest: Vec<&QuantPlan> = widest.collect();
+                    let balanced = widest.iter().copied().filter(|q| q.quality_rank <= ceiling);
+                    let chosen = best(balanced).or_else(|| best(widest.iter().copied()))?;
+                    let rule = Rule::Balanced {
+                        ceiling: BALANCED_CEILING.to_owned(),
+                    };
+                    (chosen, rule)
+                }
+            }
+        };
+        return Some((chosen.0, status, chosen.1));
     }
     None
+}
+
+// Each recommendation is compared with the balanced one; the balanced one with the fastest
+pub fn recommend_all(plans: &[QuantPlan]) -> Recommendations {
+    let balanced = choose(plans, QuantPriority::Balanced).map(|(q, _, _)| q);
+    let fastest = choose(plans, QuantPriority::Speed).map(|(q, _, _)| q);
+    let build = |priority: QuantPriority| {
+        let (chosen, status, rule) = choose(plans, priority)?;
+        let baseline = if priority == QuantPriority::Balanced {
+            fastest
+        } else {
+            balanced
+        };
+        let tradeoff = baseline
+            .filter(|b| b.quant != chosen.quant)
+            .map(|b| tradeoff(chosen, b));
+        Some(Recommendation {
+            quant: chosen.quant.clone(),
+            status,
+            rule,
+            tradeoff,
+        })
+    };
+    Recommendations {
+        speed: build(QuantPriority::Speed),
+        balanced: build(QuantPriority::Balanced),
+        quality: build(QuantPriority::Quality),
+        context: build(QuantPriority::Context),
+    }
+}
+
+fn tradeoff(chosen: &QuantPlan, other: &QuantPlan) -> Tradeoff {
+    let speed = other.bytes_read() as f64 / chosen.bytes_read() as f64;
+    Tradeoff {
+        compared_to: other.quant.clone(),
+        quality: match chosen.quality_rank.cmp(&other.quality_rank) {
+            std::cmp::Ordering::Greater => Comparison::Higher,
+            std::cmp::Ordering::Equal => Comparison::Same,
+            std::cmp::Ordering::Less => Comparison::Lower,
+        },
+        speed_change_percent: ((speed - 1.0) * 100.0).round() as i32,
+        context_size: chosen.context(),
+        compared_context_size: other.context(),
+    }
 }
 
 fn percent(share: f64) -> u8 {
@@ -232,6 +359,7 @@ mod tests {
                 kv_bytes_per_token_per_layer: 1024,
                 max_context: Some(4096),
                 file_size_bytes,
+                bytes_per_token: file_size_bytes,
                 weights_from_file_size: false,
             },
         }
@@ -262,7 +390,7 @@ mod tests {
     const GB: u64 = 1_000_000_000;
 
     // 16 GB of RAM with 8 GB free, no usable GPU
-    fn budget() -> MemoryBudget {
+    fn budget(measured_bandwidth: Option<MeasuredBandwidth>) -> MemoryBudget {
         MemoryBudget {
             ram_total: 16 * GB,
             ram_available: 8 * GB,
@@ -272,6 +400,7 @@ mod tests {
             gpu: GpuBudget::NotUsable,
             threads: Some(4),
             measured_threads: None,
+            measured_bandwidth,
             power_saving: None,
         }
     }
@@ -279,7 +408,13 @@ mod tests {
     fn plans_for(names: &[(&str, u64)], bandwidth: Option<MeasuredBandwidth>) -> RepoPlans {
         let quants = names.iter().map(|(n, size)| quant(n, *size)).collect();
         let models = names.iter().map(|(_, size)| Ok(model(*size))).collect();
-        plan_quants(&repo(), quants, models, &budget(), bandwidth)
+        plan_quants(
+            &repo(),
+            quants,
+            models,
+            &budget(bandwidth),
+            QuantPriority::Balanced,
+        )
     }
 
     const MB: u64 = 1_000_000;
@@ -296,19 +431,71 @@ mod tests {
     fn bandwidth(bytes_per_second: f64) -> MeasuredBandwidth {
         MeasuredBandwidth {
             bytes_per_second,
-            model_bytes: 2_500 * MB,
+            bytes_per_token: 2_500 * MB,
             tokens_per_second: bytes_per_second / (2_500 * MB) as f64,
         }
     }
 
+    // As on a machine where the larger files leave room for only 16K of context
+    fn with_contexts(plans: &mut RepoPlans, contexts: &[u64]) {
+        for (quant, context) in plans.quants.iter_mut().zip(contexts) {
+            if let Some(plan) = quant.plan.as_mut() {
+                plan.context_size = *context;
+            }
+        }
+        plans.recommendations = recommend_all(&plans.quants);
+    }
+
+    fn pick(plans: &RepoPlans, priority: QuantPriority) -> &str {
+        plans
+            .recommendations
+            .get(priority)
+            .map_or("", |r| r.quant.as_str())
+    }
+
+    const K: u64 = 1024;
+
     #[test]
-    fn stops_at_the_balanced_ceiling_without_a_measurement() {
+    fn speed_picks_the_fastest_comfortable_quant() {
+        let plans = plans_for(&QWEN3_4B, Some(bandwidth(20e9)));
+        assert_eq!(pick(&plans, QuantPriority::Speed), "Q4_K_M");
+        let speed = plans.recommendations.speed.as_ref().expect("speed");
+        assert_eq!(speed.rule, Rule::Fastest);
+        // Compared with the balanced Q6_K: lower quality, 32% faster
+        let tradeoff = speed.tradeoff.as_ref().expect("tradeoff");
+        assert_eq!(tradeoff.compared_to, "Q6_K");
+        assert_eq!(tradeoff.quality, Comparison::Lower);
+        assert_eq!(tradeoff.speed_change_percent, 32);
+    }
+
+    #[test]
+    fn balanced_keeps_most_of_the_speed_with_a_measurement() {
+        let plans = plans_for(&QWEN3_4B, Some(bandwidth(20e9)));
+        let q4 = &plans.quants[0];
+        assert!(
+            (q4.estimated_tokens_per_second.expect("speed") - 20e9 / (2_497 * MB) as f64).abs()
+                < 1e-9
+        );
+        // Q6_K reads 2497/3306 = 76% as fast as Q4_K_M, Q8_0 only 58%
+        assert_eq!(plans.recommended.as_deref(), Some("Q6_K"));
+        let balanced = plans.recommendations.balanced.as_ref().expect("balanced");
+        assert_eq!(
+            balanced.rule,
+            Rule::KeepsSpeed {
+                min_speed_share_percent: 70
+            }
+        );
+        let tradeoff = balanced.tradeoff.as_ref().expect("tradeoff");
+        assert_eq!(
+            (tradeoff.compared_to.as_str(), tradeoff.quality),
+            ("Q4_K_M", Comparison::Higher)
+        );
+        assert_eq!(tradeoff.speed_change_percent, -24);
+    }
+
+    #[test]
+    fn balanced_stops_at_the_ceiling_without_a_measurement() {
         let plans = plans_for(&QWEN3_4B, None);
-        assert!(plans.quants.iter().all(|q| {
-            q.plan
-                .as_ref()
-                .is_some_and(|p| p.status == PlanStatus::Comfortable)
-        }));
         assert!(
             plans
                 .quants
@@ -317,55 +504,90 @@ mod tests {
         );
         assert_eq!(plans.recommended.as_deref(), Some("Q5_K_M"));
         assert!(matches!(
-            plans.reason,
-            Some(RecommendationReason::Balanced { .. })
+            plans.recommendations.balanced.as_ref().map(|r| &r.rule),
+            Some(Rule::Balanced { .. })
         ));
     }
 
     #[test]
-    fn keeps_most_of_the_fastest_speed_with_a_measurement() {
-        let plans = plans_for(&QWEN3_4B, Some(bandwidth(20e9)));
-        let q4 = &plans.quants[0];
-        assert!(
-            (q4.estimated_tokens_per_second.expect("speed") - 20e9 / (2_497 * MB) as f64).abs()
-                < 1e-9
+    fn balanced_never_gives_up_context() {
+        for bandwidth in [None, Some(bandwidth(20e9))] {
+            let mut plans = plans_for(&QWEN3_4B, bandwidth);
+            with_contexts(&mut plans, &[32 * K, 32 * K, 16 * K, 16 * K, 16 * K]);
+            assert_eq!(pick(&plans, QuantPriority::Balanced), "Q5_0");
+        }
+    }
+
+    #[test]
+    fn quality_picks_the_best_comfortable_type() {
+        let mut plans = plans_for(&QWEN3_4B, Some(bandwidth(20e9)));
+        with_contexts(&mut plans, &[32 * K, 32 * K, 16 * K, 16 * K, 16 * K]);
+        let quality = plans.recommendations.quality.as_ref().expect("quality");
+        assert_eq!(
+            (quality.quant.as_str(), &quality.rule),
+            ("Q8_0", &Rule::BestQuality)
         );
-        // Q6_K keeps 2497/3306 = 76% of Q4_K_M's speed, Q8_0 only 58%
-        assert_eq!(plans.recommended.as_deref(), Some("Q6_K"));
-        assert!(matches!(
-            plans.reason,
-            Some(RecommendationReason::KeepsSpeed { speed_share_percent: 76, min_speed_share_percent: 70, ref fastest, .. })
-                if fastest == "Q4_K_M"
-        ));
+        // Shows what it costs against the balanced Q5_0
+        let tradeoff = quality.tradeoff.as_ref().expect("tradeoff");
+        assert_eq!(tradeoff.compared_to, "Q5_0");
+        assert_eq!(tradeoff.speed_change_percent, -34);
+        assert_eq!(
+            (tradeoff.context_size, tradeoff.compared_context_size),
+            (16 * K, 32 * K)
+        );
     }
 
     #[test]
-    fn serializes_the_reason_in_camel_case() {
-        let plans = plans_for(&QWEN3_4B, Some(bandwidth(20e9)));
-        let json = serde_json::to_value(&plans.reason).expect("json");
-        assert_eq!(json["kind"], "keepsSpeed");
-        assert_eq!(json["speedSharePercent"], 76);
+    fn context_picks_the_largest_context_then_quality() {
+        let mut plans = plans_for(&QWEN3_4B, None);
+        with_contexts(&mut plans, &[32 * K, 16 * K, 16 * K, 16 * K, 8 * K]);
+        assert_eq!(pick(&plans, QuantPriority::Context), "Q4_K_M");
+        // When every quant allows the same context, quality decides
+        with_contexts(&mut plans, &[32 * K; 5]);
+        assert_eq!(pick(&plans, QuantPriority::Context), "Q8_0");
     }
 
     #[test]
     fn ranks_by_type_not_by_size() {
         // A Q3_K_M file larger than the Q4_0 one must not win over it
-        let plans = plans_for(&[("Q4_0", 409 * MB), ("Q3_K_M", 412 * MB)], None);
-        assert_eq!(plans.recommended.as_deref(), Some("Q4_0"));
-        let plans = plans_for(
-            &[("Q4_0", 409 * MB), ("Q3_K_M", 412 * MB)],
-            Some(bandwidth(20e9)),
+        for bandwidth in [None, Some(bandwidth(20e9))] {
+            let plans = plans_for(&[("Q4_0", 409 * MB), ("Q3_K_M", 412 * MB)], bandwidth);
+            assert_eq!(pick(&plans, QuantPriority::Balanced), "Q4_0");
+            assert_eq!(pick(&plans, QuantPriority::Quality), "Q4_0");
+            assert_eq!(pick(&plans, QuantPriority::Speed), "Q4_0");
+        }
+    }
+
+    #[test]
+    fn estimates_moe_speed_from_the_experts_used() {
+        let mut moe = model(8 * GB);
+        moe.profile.bytes_per_token = 2 * GB;
+        let plans = plan_quants(
+            &repo(),
+            vec![quant("Q4_K_M", 8 * GB)],
+            vec![Ok(moe)],
+            &budget(Some(bandwidth(20e9))),
+            QuantPriority::Balanced,
         );
-        assert_eq!(plans.recommended.as_deref(), Some("Q4_0"));
+        let speed = plans.quants[0].estimated_tokens_per_second.expect("speed");
+        assert!((speed - 10.0).abs() < 1e-9, "{speed}");
     }
 
     #[test]
     fn falls_back_to_tight_and_skips_what_does_not_run() {
-        // Q8_0 exceeds the 6 GB budget; nothing is comfortable at 30 GB
         let plans = plans_for(&[("F16", 30 * GB)], None);
         assert_eq!(plans.recommended, None);
         let plans = plans_for(&[("Q4_K_M", 2 * GB), ("F16", 30 * GB)], None);
         assert_eq!(plans.recommended.as_deref(), Some("Q4_K_M"));
+    }
+
+    #[test]
+    fn serializes_in_camel_case() {
+        let plans = plans_for(&QWEN3_4B, Some(bandwidth(20e9)));
+        let json = serde_json::to_value(&plans.recommendations).expect("json");
+        assert_eq!(json["balanced"]["rule"]["kind"], "keepsSpeed");
+        assert_eq!(json["balanced"]["rule"]["minSpeedSharePercent"], 70);
+        assert_eq!(json["speed"]["tradeoff"]["speedChangePercent"], 32);
     }
 
     #[test]
@@ -378,8 +600,8 @@ mod tests {
             &repo(),
             vec![quant("Q4_K_M", GB), quant("Q8_0", 2 * GB)],
             vec![Err(gated()), Err(gated())],
-            &budget(),
-            None,
+            &budget(None),
+            QuantPriority::Balanced,
         );
         assert!(matches!(plans.access_error, Some(HfError::Gated { .. })));
         assert!(

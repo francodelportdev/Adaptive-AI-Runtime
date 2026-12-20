@@ -6,7 +6,7 @@ use adaptive_runtime_core::backends::{BackendError, Catalog, Registry};
 use adaptive_runtime_core::benchmark::{BackendComparison, BenchmarkError, ThreadBenchmark};
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{
-    DownloadProgress, HfError, PartialDownload, RepoPlans, RepoSummary,
+    DownloadProgress, HfError, PartialDownload, QuantPriority, RepoPlans, RepoSummary,
 };
 use adaptive_runtime_core::library::{LibraryError, ModelEntry};
 use adaptive_runtime_core::model::{self, ModelAnalysis, ModelError};
@@ -227,7 +227,7 @@ pub async fn hf_search(
 
 #[tauri::command]
 pub async fn hf_plans(engine: State<'_, Arc<Engine>>, repo: String) -> Result<RepoPlans, HfError> {
-    engine.hf_plans(&repo).await
+    engine.hf_plans(&repo, None).await
 }
 
 // Resolves when the download ends; progress arrives as events
@@ -278,4 +278,17 @@ pub async fn set_hf_token(
 ) -> Result<bool, RuntimeError> {
     engine.set_hf_token(token).await?;
     Ok(engine.has_hf_token())
+}
+
+#[tauri::command]
+pub fn get_quant_priority(engine: State<'_, Arc<Engine>>) -> QuantPriority {
+    engine.quant_priority()
+}
+
+#[tauri::command]
+pub fn set_quant_priority(
+    engine: State<'_, Arc<Engine>>,
+    priority: QuantPriority,
+) -> Result<(), RuntimeError> {
+    engine.set_quant_priority(priority)
 }

@@ -78,7 +78,9 @@ pub fn run() {
             commands::hf_partial_downloads,
             commands::hf_discard_download,
             commands::get_hf_token_status,
-            commands::set_hf_token
+            commands::set_hf_token,
+            commands::get_quant_priority,
+            commands::set_quant_priority
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

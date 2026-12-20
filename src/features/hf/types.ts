@@ -58,6 +58,8 @@ export interface QuantPlan {
   quality: QualityTier;
   sizeBytes: number;
   fileCount: number;
+  // Weights read per generated token
+  bytesPerToken: number | null;
   // Higher is better
   qualityRank: number;
   // Only on the CPU, estimated from a measured bandwidth
@@ -77,28 +79,44 @@ export interface RepoPlans {
   architecture: string | null;
   parameterCount: number | null;
   quants: QuantPlan[];
+  recommendations: Record<QuantPriority, Recommendation | null>;
+  priority: QuantPriority;
   recommended: string | null;
-  reason: RecommendationReason | null;
   bandwidth: MeasuredBandwidth | null;
   accessError: HfError | null;
 }
 
-export type RecommendationReason =
-  | {
-      kind: "keepsSpeed";
-      status: PlanStatus;
-      fastest: string;
-      speedSharePercent: number;
-      minSpeedSharePercent: number;
-    }
-  | { kind: "balanced"; status: PlanStatus; ceiling: string };
+export const QUANT_PRIORITIES = ["speed", "balanced", "quality", "context"] as const;
+export type QuantPriority = (typeof QUANT_PRIORITIES)[number];
+
+export type Rule =
+  | { kind: "fastest" }
+  | { kind: "keepsSpeed"; minSpeedSharePercent: number }
+  | { kind: "balanced"; ceiling: string }
+  | { kind: "bestQuality" }
+  | { kind: "largestContext" };
+
+export interface Tradeoff {
+  comparedTo: string;
+  quality: "higher" | "same" | "lower";
+  // Negative is slower
+  speedChangePercent: number;
+  contextSize: number;
+  comparedContextSize: number;
+}
+
+export interface Recommendation {
+  quant: string;
+  status: PlanStatus;
+  rule: Rule;
+  tradeoff: Tradeoff | null;
+}
 
 export interface MeasuredBandwidth {
   bytesPerSecond: number;
-  modelBytes: number;
+  bytesPerToken: number;
   tokensPerSecond: number;
 }
-
 export type DownloadPhase = "checking" | "downloading" | "verifying" | "done";
 
 export interface DownloadProgress {

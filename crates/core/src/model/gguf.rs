@@ -401,6 +401,32 @@ pub mod test_support {
             self
         }
 
+        // A small mixture-of-experts model: 2 layers of 8 experts, 2 used per token. Each layer
+        // holds 64 KiB of attention and 3 × 512 KiB of experts, all F32
+        pub fn moe() -> Self {
+            let mut builder = Self::new(3)
+                .string("general.architecture", "qwen3moe")
+                .u32("qwen3moe.block_count", 2)
+                .u32("qwen3moe.context_length", 4096)
+                .u32("qwen3moe.embedding_length", 128)
+                .u32("qwen3moe.attention.head_count", 4)
+                .u32("qwen3moe.attention.head_count_kv", 4)
+                .u32("qwen3moe.expert_count", 8)
+                .u32("qwen3moe.expert_used_count", 2)
+                .tensor("token_embd.weight", &[128, 256], 0);
+            for layer in 0..2 {
+                builder = builder.tensor(&format!("blk.{layer}.attn_q.weight"), &[128, 128], 0);
+                for kind in ["gate", "up", "down"] {
+                    builder = builder.tensor(
+                        &format!("blk.{layer}.ffn_{kind}_exps.weight"),
+                        &[128, 128, 8],
+                        0,
+                    );
+                }
+            }
+            builder
+        }
+
         pub fn tensor(mut self, name: &str, shape: &[u64], ggml_type: u32) -> Self {
             write_string(&mut self.tensors, name);
             self.tensors.extend((shape.len() as u32).to_le_bytes());

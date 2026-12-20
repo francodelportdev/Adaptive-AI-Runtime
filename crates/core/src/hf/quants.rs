@@ -139,17 +139,17 @@ pub fn quant_name(file_name: &str) -> Option<String> {
     None
 }
 
-// One entry per model: split parts count as one, incomplete splits and vision projectors
-// are left out. Sorted from smallest to largest
+// Files that ship next to a model but cannot run alone: vision projectors and the small
+// draft models used for speculative decoding (EAGLE heads)
+const NOT_MODELS: [&str; 3] = ["mmproj", "eagle", "draft"];
+
+// One entry per model: split parts count as one; incomplete splits and NOT_MODELS are left
+// out. Sorted from smallest to largest
 pub fn group_quants(files: &[RepoFile]) -> Vec<QuantFiles> {
     let ggufs = files.iter().filter(|f| {
         let lower = f.path.to_lowercase();
-        lower.ends_with(".gguf")
-            && !lower
-                .rsplit('/')
-                .next()
-                .unwrap_or(&lower)
-                .contains("mmproj")
+        let name = lower.rsplit('/').next().unwrap_or(&lower);
+        lower.ends_with(".gguf") && !NOT_MODELS.iter().any(|marker| name.contains(marker))
     });
 
     let mut groups: Vec<(String, Vec<RepoFile>, u32)> = Vec::new();
@@ -294,6 +294,8 @@ mod tests {
             file("m-Q8_0-00001-of-00002.gguf"),
             file("m-Q4_K_M.gguf"),
             file("mmproj-m-f16.gguf"),
+            file("eagle3-m-Q8_0.gguf"),
+            file("m-draft-Q8_0.gguf"),
             file("README.md"),
         ]);
         let names: Vec<&str> = quants.iter().map(|q| q.quant.as_str()).collect();

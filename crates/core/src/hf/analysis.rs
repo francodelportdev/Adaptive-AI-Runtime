@@ -247,6 +247,7 @@ mod tests {
                 kv_bytes_per_token_per_layer: 4,
                 max_context: Some(4096),
                 file_size_bytes: 10,
+                bytes_per_token: 10,
                 weights_from_file_size: false,
             },
         };

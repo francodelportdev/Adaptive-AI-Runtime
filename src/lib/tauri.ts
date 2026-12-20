@@ -6,6 +6,7 @@ import type { HardwareInfo } from "../features/hardware/types";
 import type {
   DownloadProgress,
   PartialDownload,
+  QuantPriority,
   RepoPlans,
   RepoSummary,
 } from "../features/hf/types";
@@ -60,6 +61,8 @@ export interface Commands {
   hf_discard_download: { args: { id: string }; result: null };
   get_hf_token_status: { args: undefined; result: boolean };
   set_hf_token: { args: { token: string | null }; result: boolean };
+  get_quant_priority: { args: undefined; result: QuantPriority };
+  set_quant_priority: { args: { priority: QuantPriority }; result: null };
 }
 
 type CommandName = keyof Commands & string;

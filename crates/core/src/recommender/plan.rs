@@ -45,6 +45,9 @@ pub struct Plan {
     pub threads: Option<usize>,
     // False when the count is only a rule of thumb
     pub threads_measured: bool,
+    // Generation speed on the CPU, from the measured bandwidth and the bytes read per token
+    pub estimated_tokens_per_second: Option<f64>,
+    pub bytes_per_token: u64,
     pub requires_closing_apps: bool,
     pub weights_from_file_size: bool,
     pub memory: MemoryBreakdown,
@@ -238,6 +241,12 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
         max_context_size: profile.max_context,
         threads,
         threads_measured: budget.measured_threads.is_some(),
+        estimated_tokens_per_second: (device_mode == DeviceMode::Cpu
+            && profile.bytes_per_token > 0)
+            .then_some(budget.measured_bandwidth)
+            .flatten()
+            .map(|b| b.bytes_per_second / profile.bytes_per_token as f64),
+        bytes_per_token: profile.bytes_per_token,
         requires_closing_apps,
         weights_from_file_size: profile.weights_from_file_size,
         memory: MemoryBreakdown { ram, vram },
@@ -432,10 +441,11 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
                     && within_percent(p.memory.ram.used(), budget.ram_budget_if_closed)
             })
         })
+        // Without any headroom left, the smallest context leaves the most room
         .or_else(|| {
             plans
                 .iter()
-                .position(|p| fits(p, &[PlanStatus::Tight], true))
+                .rposition(|p| fits(p, &[PlanStatus::Tight], true))
         });
 
     let Some(index) = chosen else {
@@ -571,6 +581,7 @@ mod tests {
             kv_bytes_per_token_per_layer: kv_per_token_layer,
             max_context: Some(max_ctx),
             file_size_bytes: 0,
+            bytes_per_token: 0,
             weights_from_file_size: false,
         }
     }
@@ -623,6 +634,23 @@ mod tests {
         assert_eq!(vram.weights_bytes, 36 * 64 * MIB);
         assert_eq!(vram.kv_bytes, 36 * 4096 * 16384);
         assert_eq!(plan.memory.ram.weights_bytes, 200 * MIB);
+    }
+
+    #[test]
+    fn without_headroom_the_smallest_context_is_chosen() {
+        let budget = laptop();
+        // Weights take 93% of the RAM available after closing apps, more than the headroom allows
+        let weights = budget.ram_budget_if_closed * 93 / 100 - 200 * MIB - RUNTIME_OVERHEAD;
+        let profile = model(32, weights / 32 / MIB, 64, 32768);
+        let plan = recommend(&profile, &budget);
+        assert_eq!(
+            (plan.status, plan.requires_closing_apps),
+            (PlanStatus::Tight, true)
+        );
+        assert_eq!(plan.context_size, 2048);
+        // A smaller file that leaves headroom never gets less context than a larger one
+        let smaller = model(32, weights / 32 / MIB * 80 / 100, 64, 32768);
+        assert!(recommend(&smaller, &budget).context_size >= plan.context_size);
     }
 
     #[test]

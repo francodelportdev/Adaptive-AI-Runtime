@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use adaptive_runtime_core::benchmark::ThreadBenchmark;
 use adaptive_runtime_core::hardware::HardwareInfo;
-use adaptive_runtime_core::hf::HfError;
+use adaptive_runtime_core::hf::{HfError, QuantPriority};
 use adaptive_runtime_core::recommender::Plan;
 use adaptive_runtime_core::{AppPaths, Engine, Event};
 use adaptive_runtime_server::{DEFAULT_HOST, DEFAULT_PORT, LocalServer, ServerConfig};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use tokio::runtime::Runtime;
 
@@ -85,15 +85,43 @@ enum HfCommand {
         #[arg(required = true, num_args = 1..)]
         query: Vec<String>,
     },
-    /// Read each quantization's header (not the weights) and print its plan for this machine
-    Plan { repo: String },
+    /// Read each quantization's header (not the weights) and print its plan for this machine,
+    /// with a recommendation for each priority
+    Plan {
+        repo: String,
+        /// Which recommendation to mark; the one saved in the app when omitted
+        #[arg(long, value_enum)]
+        priority: Option<Priority>,
+    },
     /// Download a quantization into the models folder; the recommended one when omitted.
     /// Ctrl+C pauses it, and running the command again resumes it
     Pull {
         repo: String,
         #[arg(long, value_name = "QUANT")]
         quant: Option<String>,
+        /// Picks the quantization when --quant is omitted
+        #[arg(long, value_enum, conflicts_with = "quant")]
+        priority: Option<Priority>,
     },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Priority {
+    Speed,
+    Balanced,
+    Quality,
+    Context,
+}
+
+impl From<Priority> for QuantPriority {
+    fn from(priority: Priority) -> Self {
+        match priority {
+            Priority::Speed => Self::Speed,
+            Priority::Balanced => Self::Balanced,
+            Priority::Quality => Self::Quality,
+            Priority::Context => Self::Context,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -172,12 +200,18 @@ fn hf(command: HfCommand, token: Option<String>) -> Result<(), Box<dyn Error>> {
     tokio.block_on(async {
         match command {
             HfCommand::Search { query } => print_json(&engine.hf_search(&query.join(" ")).await?),
-            HfCommand::Plan { repo } => print_json(&engine.hf_plans(&repo).await?),
-            HfCommand::Pull { repo, quant } => {
+            HfCommand::Plan { repo, priority } => {
+                print_json(&engine.hf_plans(&repo, priority.map(Into::into)).await?)
+            }
+            HfCommand::Pull {
+                repo,
+                quant,
+                priority,
+            } => {
                 let quant = match quant {
                     Some(quant) => quant,
                     None => {
-                        let plans = engine.hf_plans(&repo).await?;
+                        let plans = engine.hf_plans(&repo, priority.map(Into::into)).await?;
                         if let Some(error) = plans.access_error {
                             return Err(error.into());
                         }
@@ -303,6 +337,28 @@ mod tests {
                 ..
             })
         ));
+        assert!(matches!(
+            parse(&["hf", "plan", "org/model", "--priority", "context"]),
+            Ok(Command::Hf {
+                command: HfCommand::Plan {
+                    priority: Some(Priority::Context),
+                    ..
+                },
+                ..
+            })
+        ));
+        assert!(
+            parse(&[
+                "hf",
+                "pull",
+                "org/model",
+                "--quant",
+                "Q8_0",
+                "--priority",
+                "speed"
+            ])
+            .is_err()
+        );
         assert!(matches!(
             parse(&["hf", "plan", "org/model"]),
             Ok(Command::Hf {

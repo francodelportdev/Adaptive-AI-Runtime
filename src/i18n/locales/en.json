@@ -240,7 +240,8 @@
       "gpuLayers": "GPU layers",
       "context": "Context",
       "threads": "Threads"
-    }
+    },
+    "estimatedSpeed": "Estimated generation: ~{{speed}} tok/s, from your measured memory bandwidth ({{bytes}} of weights read per token)."
   },
   "runtime": {
     "states": {
@@ -589,11 +590,43 @@
       "unknown": "Something went wrong."
     },
     "reason": {
-      "keepsSpeed": "Recommended: {{quant}} ({{status}}). It is the best quality that keeps at least {{min}}% of the speed of the fastest option, {{fastest}}: an estimated {{share}}%.",
-      "balanced": "Recommended: {{quant}} ({{status}}), the best quality up to {{ceiling}}, the usual balance of size and quality. Measure speed on the Models page to weigh larger files by their speed."
+      "fastest": "Recommended: {{quant}} ({{status}}), the fastest file that runs here.",
+      "keepsSpeed": "Recommended: {{quant}} ({{status}}), the best quality that keeps the largest context and at least {{min}}% of the fastest file's speed.",
+      "balanced": "Recommended: {{quant}} ({{status}}), the best quality up to {{ceiling}} that keeps the largest context. Measure speed on a model to weigh larger files by their speed.",
+      "bestQuality": "Recommended: {{quant}} ({{status}}), the best quality that runs here.",
+      "largestContext": "Recommended: {{quant}} ({{status}}), the file that allows the largest context."
     },
-    "speedSource": "Speeds are estimated from your measured {{bandwidth}} GB/s: on the CPU, generation slows down in proportion to the file size.",
-    "noSpeed": "No speed measured on this computer yet, so no speeds are estimated.",
-    "speed": "~{{value}} tok/s"
+    "speedSource": "Speeds are estimated from your measured {{bandwidth}} GB/s: on the CPU, generation slows down in proportion to the weights read per token. Speed differences are estimated the same way.",
+    "noSpeed": "No speed measured on this computer yet, so no speeds are shown. Speed differences are estimated from the weights each file reads per token.",
+    "speed": "~{{value}} tok/s",
+    "tradeoff": {
+      "summary": "{{quant}} against {{other}}: {{parts}}.",
+      "quality": {
+        "higher": "higher quality",
+        "same": "same quality",
+        "lower": "lower quality"
+      },
+      "faster": "{{percent}}% faster",
+      "slower": "{{percent}}% slower",
+      "sameSpeed": "same speed",
+      "context": "context {{size}} instead of {{other}}",
+      "sameContext": "same context ({{size}})"
+    },
+    "priority": {
+      "label": "Recommend for",
+      "saveFailed": "The priority could not be saved.",
+      "options": {
+        "speed": "Speed",
+        "balanced": "Balanced",
+        "quality": "Quality",
+        "context": "Context"
+      },
+      "hints": {
+        "speed": "The fastest file that runs comfortably",
+        "balanced": "Better quality while keeping the largest context and most of the speed",
+        "quality": "The best quality that runs comfortably",
+        "context": "The file that allows the largest context"
+      }
+    }
   }
 }
