@@ -6,10 +6,10 @@
 
 ## v0.1 release
 
-- [ ] README with screenshots
+- [ ] README with screenshots (text done; see [screenshots/README.md](screenshots/README.md) for the images to capture)
 - [x] License: MIT
-- [ ] Linux builds
-- [ ] Donations through `FUNDING.yml`
+- [ ] Linux builds (workflow ready; runs on a `v*` tag)
+- [ ] Donations through `FUNDING.yml` (placeholders to fill in)
 
 ## Later
 
@@ -21,4 +21,4 @@
 
 ## Known issues
 
-- The Models page forgets the open model when you leave it.
+See [open-issues.md](open-issues.md).
