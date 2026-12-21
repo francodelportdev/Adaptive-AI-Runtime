@@ -11,6 +11,16 @@ use crate::recommender::{MemoryBudget, Plan, PlanStatus, recommend};
 // per token. The balanced choice moves to a higher-quality quant only while it keeps this
 // share of the speed of the fastest quant that runs as well
 pub const MIN_SPEED_SHARE: f64 = 0.7;
+// Smaller contexts hold little more than a short question and answer, so no quant that only
+// fits with less is recommended
+pub const MIN_USEFUL_CONTEXT: u64 = 4096;
+
+// Runs from memory with a context worth using
+pub fn fits(plan: &Plan) -> bool {
+    matches!(plan.status, PlanStatus::Comfortable | PlanStatus::Tight)
+        && plan.context_size >= MIN_USEFUL_CONTEXT
+}
+
 // Without a measured speed, the balanced choice stops at the usual size and quality balance
 pub const BALANCED_CEILING: &str = "Q5_K_M";
 
@@ -150,6 +160,12 @@ pub struct RepoPlans {
     pub bandwidth: Option<MeasuredBandwidth>,
     // Set when no header could be read, e.g. a gated repo without access
     pub access_error: Option<HfError>,
+    // The largest context a quant fits with, when every one that fits stays below
+    // MIN_USEFUL_CONTEXT and nothing is recommended for that reason
+    pub small_context_only: Option<u64>,
+    // Every file failed in a way llama.cpp cannot load: not GGUF, an unsupported version or
+    // a removed quantization type
+    pub incompatible: bool,
 }
 
 // Errors that would repeat for every quantization of the repo
@@ -211,7 +227,25 @@ pub fn plan_quants(
         access_error = access_error.filter(|e| matches!(e, HfError::Gated { .. }));
     }
     let recommendations = recommend_all(&plans);
+    let small_context_only = recommendations
+        .balanced
+        .is_none()
+        .then(|| {
+            plans
+                .iter()
+                .filter_map(|q| q.plan.as_ref())
+                .filter(|p| matches!(p.status, PlanStatus::Comfortable | PlanStatus::Tight))
+                .map(|p| p.context_size)
+                .max()
+        })
+        .flatten();
+    let incompatible = !plans.is_empty()
+        && plans
+            .iter()
+            .all(|q| q.error.as_ref().is_some_and(HfError::is_incompatible));
     RepoPlans {
+        small_context_only,
+        incompatible,
         recommended: recommendations.get(priority).map(|r| r.quant.clone()),
         recommendations,
         priority,
@@ -244,7 +278,11 @@ fn choose(plans: &[QuantPlan], priority: QuantPriority) -> Option<(&QuantPlan, P
     for status in [PlanStatus::Comfortable, PlanStatus::Tight] {
         let runs: Vec<&QuantPlan> = plans
             .iter()
-            .filter(|q| q.plan.as_ref().is_some_and(|p| p.status == status))
+            .filter(|q| {
+                q.plan
+                    .as_ref()
+                    .is_some_and(|p| p.status == status && p.context_size >= MIN_USEFUL_CONTEXT)
+            })
             .collect();
         let Some(fastest) = runs.iter().copied().min_by(|a, b| {
             a.bytes_read()
@@ -622,5 +660,59 @@ mod tests {
                 .all(|q| q.plan.is_none() && q.error.is_none())
         );
         assert_eq!(plans.recommended, None);
+    }
+
+    #[test]
+    fn recommends_nothing_below_the_minimum_context() {
+        let mut small = model(2_497 * MB);
+        small.profile.max_context = Some(2048);
+        let plans = plan_quants(
+            &repo(),
+            vec![quant("Q4_K_M", 2_497 * MB)],
+            vec![Ok(small)],
+            &budget(None),
+            QuantPriority::Balanced,
+        );
+        assert_eq!(
+            plans.quants[0].plan.as_ref().map(|p| p.context_size),
+            Some(2048)
+        );
+        assert_eq!(plans.recommended, None);
+        assert_eq!(plans.recommendations, Recommendations::default());
+        assert_eq!(plans.small_context_only, Some(2048));
+        assert!(!plans.incompatible);
+
+        let roomy = plans_for(&QWEN3_4B, None);
+        assert_eq!(roomy.small_context_only, None);
+    }
+
+    #[test]
+    fn marks_repos_llama_cpp_cannot_load() {
+        use crate::model::ModelError;
+        let quants = vec![quant("Q4_0_4_4", GB), quant("Q4_0_4_8", GB)];
+        let errors = || HfError::Model(ModelError::UnsupportedQuantization("Q4_0_4_4"));
+        let plans = plan_quants(
+            &repo(),
+            quants,
+            vec![Err(errors()), Err(errors())],
+            &budget(None),
+            QuantPriority::Balanced,
+        );
+        assert!(plans.incompatible);
+        assert_eq!(
+            plans.quants[0].error.as_ref().map(HfError::kind),
+            Some("unsupportedQuantization")
+        );
+
+        let quants = vec![quant("Q4_K_M", GB), quant("Q5_0", GB)];
+        let mixed = vec![Err(errors()), Err(HfError::HeaderTooLarge(1))];
+        let plans = plan_quants(
+            &repo(),
+            quants,
+            mixed,
+            &budget(None),
+            QuantPriority::Balanced,
+        );
+        assert!(!plans.incompatible);
     }
 }

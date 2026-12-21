@@ -741,34 +741,52 @@ impl Engine {
         let plans = repos.iter().map(|repo| {
             let (client, budget, limit) = (&client, &budget, Arc::clone(&limit));
             async move {
-                let quick = |quant: Option<&hf::QuantFiles>, plan, error| QuickPlan {
-                    repo: repo.clone(),
-                    quant: quant.map(|q| q.quant.clone()),
-                    size_bytes: quant.map(|q| q.size_bytes),
-                    plan,
-                    error,
-                };
+                let quick =
+                    |quant: Option<&hf::QuantFiles>, plan: Option<Plan>, error, incompatible| {
+                        QuickPlan {
+                            repo: repo.clone(),
+                            quant: quant.map(|q| q.quant.clone()),
+                            size_bytes: quant.map(|q| q.size_bytes),
+                            fits: plan.as_ref().is_some_and(hf::fits),
+                            plan,
+                            error,
+                            incompatible,
+                        }
+                    };
                 let info = match self.repo_info(client, repo).await {
                     Ok(info) => info,
-                    Err(error) => return quick(None, None, Some(error)),
+                    Err(error) => return quick(None, None, Some(error), false),
                 };
                 let quants = hf::group_quants(&info.files);
-                let Some(chosen) = hf::representative_quant(&quants) else {
-                    return quick(None, None, None);
+                let Some(first) = hf::representative_quant(&quants) else {
+                    return quick(None, None, None, false);
                 };
-                let analyzed = self
-                    .analyze(
-                        client,
-                        &info.id,
-                        &info.revision,
-                        chosen.files.clone(),
-                        limit,
-                    )
-                    .await;
-                match analyzed {
-                    Ok(model) => quick(Some(chosen), Some(recommend(&model.profile, budget)), None),
-                    Err(error) => quick(Some(chosen), None, Some(error)),
+                // A file llama.cpp cannot load says little about the others, so they are
+                // tried in turn before the repo is called incompatible
+                let others = quants.iter().filter(|q| q.quant != first.quant);
+                let mut first_error = None;
+                for chosen in std::iter::once(first).chain(others) {
+                    let analyzed = self
+                        .analyze(
+                            client,
+                            &info.id,
+                            &info.revision,
+                            chosen.files.clone(),
+                            Arc::clone(&limit),
+                        )
+                        .await;
+                    match analyzed {
+                        Ok(model) => {
+                            let plan = recommend(&model.profile, budget);
+                            return quick(Some(chosen), Some(plan), None, false);
+                        }
+                        Err(error) if error.is_incompatible() => {
+                            first_error.get_or_insert(error);
+                        }
+                        Err(error) => return quick(Some(chosen), None, Some(error), false),
+                    }
                 }
+                quick(Some(first), None, first_error, true)
             }
         });
         Ok(futures_join_all(plans).await)

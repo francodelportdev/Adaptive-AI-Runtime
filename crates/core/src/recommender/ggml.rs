@@ -51,6 +51,21 @@ pub fn block_layout(ggml_type: u32) -> Option<BlockLayout> {
     }
 }
 
+// Types llama.cpp dropped from GGUF files: current builds refuse to load them
+pub fn removed_type_name(ggml_type: u32) -> Option<&'static str> {
+    Some(match ggml_type {
+        4 => "Q4_2",
+        5 => "Q4_3",
+        31 => "Q4_0_4_4",
+        32 => "Q4_0_4_8",
+        33 => "Q4_0_8_8",
+        36 => "IQ4_NL_4_4",
+        37 => "IQ4_NL_4_8",
+        38 => "IQ4_NL_8_8",
+        _ => return None,
+    })
+}
+
 pub fn tensor_bytes(ggml_type: u32, elements: u64) -> Option<u64> {
     let layout = block_layout(ggml_type)?;
     elements
@@ -77,5 +92,7 @@ mod tests {
     fn rejects_unknown_types() {
         assert_eq!(tensor_bytes(4, 32), None);
         assert_eq!(tensor_bytes(999, 32), None);
+        assert_eq!(removed_type_name(31), Some("Q4_0_4_4"));
+        assert_eq!(removed_type_name(12), None);
     }
 }
