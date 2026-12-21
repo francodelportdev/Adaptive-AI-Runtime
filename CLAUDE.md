@@ -44,3 +44,10 @@ Stack: Tauri 2 (Rust), React + TypeScript, Tailwind CSS v4, i18next. Package man
 ## Verify before finishing
 - `bun run build` passes.
 - `cargo clippy --workspace --all-targets` and `cargo test --workspace` pass with no new warnings.
+
+## Project context
+- Measured results and test machines: `docs/benchmarks.md`. Planned work and known issues: `docs/roadmap.md`.
+- Principles: explain every decision, measure instead of assume, never invent numbers, focus on modest hardware.
+- File access: do not read or search files outside this repository, except the app's own config/data directories
+  (`com.francodelport.adaptive-ai-runtime`) and model files (`*.gguf`) in `~/Descargas` and the app's models directory.
+  Never print secrets.
