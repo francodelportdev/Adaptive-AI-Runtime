@@ -7,7 +7,8 @@ use adaptive_runtime_core::benchmark::{
 };
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{
-    DownloadProgress, HfError, PartialDownload, QuantPriority, RepoPlans, RepoSummary,
+    CuratedModel, CuratedPick, DownloadProgress, HfError, PartialDownload, QuantPriority,
+    QuickPlan, RepoPlans, RepoSummary, SearchFilters,
 };
 use adaptive_runtime_core::library::{LibraryError, ModelEntry, RemovedModel};
 use adaptive_runtime_core::model::{self, ModelAnalysis, ModelError};
@@ -15,7 +16,7 @@ use adaptive_runtime_core::recommender::{Plan, RecommendError};
 use adaptive_runtime_core::runtime::{
     BackendInfo, ChatEvent, ChatMessage, LogLine, RuntimeError, RuntimeStatus,
 };
-use adaptive_runtime_core::{Engine, ModelOverview};
+use adaptive_runtime_core::{Engine, MachineSummary, ModelOverview};
 use adaptive_runtime_server::LocalApiSettings;
 use serde::Serialize;
 use tauri::State;
@@ -248,8 +249,34 @@ pub async fn get_backend_comparisons(
 pub async fn hf_search(
     engine: State<'_, Arc<Engine>>,
     query: String,
+    filters: SearchFilters,
 ) -> Result<Vec<RepoSummary>, HfError> {
-    engine.hf_search(&query).await
+    engine.hf_search(&query, &filters).await
+}
+
+#[tauri::command]
+pub async fn hf_quick_plans(
+    engine: State<'_, Arc<Engine>>,
+    repos: Vec<String>,
+) -> Result<Vec<QuickPlan>, HfError> {
+    engine.hf_quick_plans(&repos).await
+}
+
+#[tauri::command]
+pub fn hf_curated() -> Vec<CuratedModel> {
+    adaptive_runtime_core::hf::curated()
+}
+
+#[tauri::command]
+pub async fn hf_curated_picks(engine: State<'_, Arc<Engine>>) -> Result<Vec<CuratedPick>, HfError> {
+    engine.curated_picks().await
+}
+
+#[tauri::command]
+pub async fn get_machine_summary(
+    engine: State<'_, Arc<Engine>>,
+) -> Result<MachineSummary, RecommendError> {
+    engine.machine_summary().await
 }
 
 #[tauri::command]
