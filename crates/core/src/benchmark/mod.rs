@@ -1,3 +1,4 @@
+mod comparisons;
 mod disk;
 mod error;
 mod output;
@@ -6,11 +7,12 @@ mod store;
 
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 use crate::hardware::CpuInfo;
 
+pub use comparisons::{ComparisonStore, SavedComparison};
 pub use disk::{DiskBenchmark, DiskSpeed, DiskStore, measure_disk};
 pub use error::BenchmarkError;
 pub use output::{BenchmarkResult, fastest};
@@ -38,7 +40,7 @@ pub struct ThreadBenchmark {
     pub results: Vec<BenchmarkResult>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendBenchmark {
     // None for a custom path or a server found on the system PATH
@@ -48,7 +50,7 @@ pub struct BackendBenchmark {
     pub result: BenchmarkResult,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Verdict {
     ActiveFaster,
@@ -56,7 +58,7 @@ pub enum Verdict {
     Similar,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendComparison {
     pub active: BackendBenchmark,

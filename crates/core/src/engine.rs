@@ -8,9 +8,9 @@ use tokio::task::spawn_blocking;
 use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
 use crate::benchmark::{
     self, BackendBenchmark, BackendComparison, BackendKey, BenchmarkError, BenchmarkProgress,
-    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, DiskBenchmark, DiskStore, GpuReads,
-    Measurement, SlotGuard, ThreadBenchmark, TuningStore, fastest, measure_disk, normalize_threads,
-    thread_candidates,
+    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, ComparisonStore, DiskBenchmark, DiskStore,
+    GpuReads, MachineKey, Measurement, SavedComparison, SlotGuard, ThreadBenchmark, TuningStore,
+    fastest, measure_disk, normalize_threads, thread_candidates,
 };
 use crate::events::{Event, EventHandler};
 use crate::hardware::{HardwareInfo, disk_for};
@@ -18,11 +18,11 @@ use crate::hf::{
     self, AnalysisCache, DownloadPlan, DownloadProgress, HF_URL, HfClient, HfError,
     PartialDownload, QuantPriority, RemoteModel, RepoPlans, RepoSummary,
 };
-use crate::library::{LibraryError, ModelEntry, ModelLibrary, Origin};
+use crate::library::{LibraryError, ModelEntry, ModelLibrary, Origin, RemovedModel};
 use crate::paths::AppPaths;
 use crate::recommender::{
-    Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan, current_budget,
-    tuning_key,
+    ModelSummary, Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan,
+    current_budget, plan_with_summary, tuning_key,
 };
 use crate::runtime::{
     BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, FlagCache, Keyring, LOCALHOST,
@@ -41,6 +41,7 @@ pub struct Engine {
     flags: FlagCache,
     tuning: TuningStore,
     disks: DiskStore,
+    comparisons: ComparisonStore,
     benchmark: BenchmarkSlot,
     events: EventHandler,
     library: ModelLibrary,
@@ -50,6 +51,16 @@ pub struct Engine {
     hf_token_override: std::sync::Mutex<Option<String>>,
     hf_analyses: Arc<AnalysisCache>,
     download: DownloadSlot,
+}
+
+// What the library shows about a model besides its entry. Without a plan, the file could not be read
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelOverview {
+    pub id: String,
+    #[serde(flatten)]
+    pub summary: ModelSummary,
+    pub plan: Option<Plan>,
 }
 
 // One download at a time, so they do not compete for bandwidth and disk
@@ -89,6 +100,7 @@ impl Engine {
             flags: FlagCache::default(),
             tuning: TuningStore::new(&paths.data),
             disks: DiskStore::new(&paths.data),
+            comparisons: ComparisonStore::new(&paths.data),
             benchmark: BenchmarkSlot::default(),
             events,
             library: ModelLibrary::new(&paths.data),
@@ -218,9 +230,7 @@ impl Engine {
         let key = tuning_key(&hardware, backend.key, model).filter(|_| save);
         let saved = key.is_some();
         if let Some(key) = key {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
+            let now = unix_now();
             let mut all_results = results.clone();
             if measures_ram {
                 let on_cpu = Placement {
@@ -319,7 +329,7 @@ impl Engine {
             .run_benchmark(&candidate_request, &mut cancel, 1, 2)
             .await?;
 
-        Ok(BackendComparison::new(
+        let comparison = BackendComparison::new(
             BackendBenchmark {
                 id: managed.as_ref().map(|b| b.id.clone()),
                 variant: managed.map(|b| b.variant),
@@ -332,7 +342,34 @@ impl Engine {
                 build: Some(candidate.build),
                 result: other[0],
             },
-        ))
+        );
+        if let Some(machine) = self.machine().await? {
+            self.comparisons.save(SavedComparison {
+                machine,
+                model: model
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                measured_at_unix: unix_now(),
+                comparison: comparison.clone(),
+            })?;
+        }
+        Ok(comparison)
+    }
+
+    async fn machine(&self) -> Result<Option<MachineKey>, std::io::Error> {
+        spawn_blocking(|| MachineKey::from_hardware(&HardwareInfo::collect()))
+            .await
+            .map_err(std::io::Error::other)
+    }
+
+    // Results of `compare_backend` on this machine, newest first
+    pub async fn backend_comparisons(&self) -> Result<Vec<SavedComparison>, BenchmarkError> {
+        Ok(self
+            .machine()
+            .await?
+            .map(|machine| self.comparisons.list(&machine))
+            .unwrap_or_default())
     }
 
     pub fn cancel_benchmark(&self) {
@@ -479,8 +516,75 @@ impl Engine {
         self.library.add(path)
     }
 
-    pub fn remove_model(&self, id: &str) -> Result<bool, LibraryError> {
-        self.library.remove(id)
+    // Deletes a downloaded model, or forgets a registered file without touching it
+    pub async fn remove_model(&self, id: &str) -> Result<RemovedModel, LibraryError> {
+        let entry = self
+            .library
+            .find(id)
+            .ok_or_else(|| LibraryError::NotFound(id.to_owned()))?;
+        // Keeps benchmarks and new runs away until the file is gone
+        let _claim = self.benchmark.claim().map_err(|_| LibraryError::Busy)?;
+        if self.hf_active_download().is_some_and(|download| {
+            entry
+                .origin
+                .as_ref()
+                .is_some_and(|o| o.repo == download.repo && o.quant == download.quant)
+        }) {
+            return Err(LibraryError::Busy);
+        }
+        let running = self.runtime.running_backend().await.is_some();
+        if running {
+            let loaded = self.runtime.status().await.model;
+            if loaded.is_some_and(|m| same_file(Path::new(&m.path), &entry.path)) {
+                return Err(LibraryError::Loaded(id.to_owned()));
+            }
+        } else {
+            // Another process, such as the command line server, may have it loaded
+            self.lock.ensure().map_err(|e| match e {
+                RuntimeError::Locked(owner) => LibraryError::Locked(owner),
+                e => std::io::Error::other(e.to_string()).into(),
+            })?;
+        }
+        let removed = self.library.remove(id);
+        if !running {
+            self.lock.release_if_unpinned();
+        }
+        removed
+    }
+
+    // Name, quantization and recommended plan of every model in the library
+    pub async fn model_overviews(&self) -> Result<Vec<ModelOverview>, RecommendError> {
+        let backend = self.plan_backend().await;
+        let entries = self.models();
+        let (cache, tuning, disks) = (
+            self.profiles.clone(),
+            self.tuning.clone(),
+            self.disks.clone(),
+        );
+        spawn_blocking(move || {
+            let hardware = HardwareInfo::collect();
+            entries
+                .into_iter()
+                .map(|entry| {
+                    let backend = backend.clone();
+                    let (path, id) = (&entry.path, entry.id);
+                    match plan_with_summary(&cache, &hardware, &tuning, &disks, path, backend) {
+                        Ok((plan, summary)) => ModelOverview {
+                            id,
+                            summary,
+                            plan: Some(plan),
+                        },
+                        Err(_) => ModelOverview {
+                            id,
+                            summary: ModelSummary::default(),
+                            plan: None,
+                        },
+                    }
+                })
+                .collect()
+        })
+        .await
+        .map_err(|e| RecommendError::Task(e.to_string()))
     }
 
     // The keyring may block on D-Bus or a system prompt, so it is used off the async threads
@@ -769,6 +873,16 @@ impl Engine {
     }
 }
 
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 // Long enough to type a password into an unlock prompt, short enough to not hang forever
 const KEYRING_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -781,5 +895,115 @@ async fn with_keyring<T: Send + 'static>(
         Err(_) => Err(RuntimeError::Keyring(
             "the keyring did not answer; it may be waiting to be unlocked".into(),
         )),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    fn engine(root: &Path) -> Engine {
+        let paths = AppPaths {
+            config: root.join("config"),
+            data: root.join("data"),
+            local_data: root.join("data"),
+        };
+        Engine::new(&paths, Arc::new(|_| {}), tokio::runtime::Handle::current()).expect("engine")
+    }
+
+    #[tokio::test]
+    async fn models_in_use_are_not_removed() {
+        let root = std::env::temp_dir().join(format!("engine-remove-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let engine = engine(&root);
+        let file = engine.library.dir().join("Repo/a.gguf");
+        fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+        fs::write(&file, b"abc").expect("write");
+        let origin = Origin {
+            repo: "Org/Repo".into(),
+            revision: "abc".into(),
+            quant: "Q4_0".into(),
+        };
+        engine
+            .library
+            .record_download(&file, origin)
+            .expect("record");
+        let external = root.join("mine.gguf");
+        fs::write(&external, b"xyz").expect("write");
+        engine.add_model(&external).expect("add");
+
+        let server = root.join("server.sh");
+        fs::write(
+            &server,
+            "#!/bin/sh\n[ \"$1\" = --help ] && exit\nexec sleep 60\n",
+        )
+        .expect("write");
+        fs::set_permissions(&server, fs::Permissions::from_mode(0o755)).expect("chmod");
+        let flags = engine.flags.get(&server).await;
+        let config = LaunchConfig {
+            context_size: 512,
+            placement: Placement {
+                gpu_layers: 0,
+                total_layers: 1,
+                cpu_expert_layers: 0,
+                from_disk: false,
+            },
+            threads: None,
+            alias: None,
+        };
+        for (id, path) in [("a", &file), ("mine", &external)] {
+            engine
+                .runtime
+                .start(
+                    &server,
+                    path,
+                    config.clone(),
+                    &flags,
+                    Duration::from_secs(60),
+                )
+                .await
+                .expect("start");
+            assert!(matches!(
+                engine.remove_model(id).await,
+                Err(LibraryError::Loaded(_))
+            ));
+        }
+        engine.stop().await;
+
+        let claimed = engine.benchmark.claim().expect("free slot");
+        assert!(matches!(
+            engine.remove_model("a").await,
+            Err(LibraryError::Busy)
+        ));
+        drop(claimed);
+        assert!(file.exists());
+
+        assert!(engine.remove_model("a").await.expect("remove").file_deleted);
+        assert!(!file.exists());
+        let forgotten = engine.remove_model("mine").await.expect("remove");
+        assert!(!forgotten.file_deleted);
+        assert!(external.exists());
+        fs::remove_dir_all(root).expect("clean");
+    }
+
+    #[tokio::test]
+    async fn another_process_managing_models_blocks_removal() {
+        let root = std::env::temp_dir().join(format!("engine-locked-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("dir");
+        let external = root.join("mine.gguf");
+        fs::write(&external, b"xyz").expect("write");
+        let (server, app) = (engine(&root), engine(&root));
+        app.add_model(&external).expect("add");
+        server.claim_runtime().expect("claim");
+        assert!(matches!(
+            app.remove_model("mine").await,
+            Err(LibraryError::Locked(_))
+        ));
+        assert_eq!(app.models().len(), 1);
+        fs::remove_dir_all(root).expect("clean");
     }
 }
