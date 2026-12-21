@@ -31,11 +31,12 @@ pub struct Usability {
 
 impl Usability {
     pub fn from_speed(tokens_per_second: f64) -> Self {
-        let level = if tokens_per_second >= INTERACTIVE_MIN_SPEED {
+        let shown = as_shown(tokens_per_second);
+        let level = if shown >= INTERACTIVE_MIN_SPEED {
             UsabilityLevel::Interactive
-        } else if tokens_per_second >= USABLE_MIN_SPEED {
+        } else if shown >= USABLE_MIN_SPEED {
             UsabilityLevel::Usable
-        } else if tokens_per_second >= SLOW_MIN_SPEED {
+        } else if shown >= SLOW_MIN_SPEED {
             UsabilityLevel::Slow
         } else {
             UsabilityLevel::BatchOnly
@@ -48,6 +49,12 @@ impl Usability {
     }
 }
 
+// Rounded like the number next to the label, so the two never contradict each other
+fn as_shown(speed: f64) -> f64 {
+    let scale = if speed < 1.0 { 100.0 } else { 10.0 };
+    (speed * scale).round() / scale
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,11 +64,16 @@ mod tests {
         for (speed, level) in [
             (100.0, UsabilityLevel::Interactive),
             (5.0, UsabilityLevel::Interactive),
-            (4.999, UsabilityLevel::Usable),
+            // Shown as 5.0 and 4.9
+            (4.96, UsabilityLevel::Interactive),
+            (4.94, UsabilityLevel::Usable),
             (2.0, UsabilityLevel::Usable),
-            (1.999, UsabilityLevel::Slow),
+            (1.96, UsabilityLevel::Usable),
+            (1.94, UsabilityLevel::Slow),
             (0.5, UsabilityLevel::Slow),
-            (0.499, UsabilityLevel::BatchOnly),
+            // Shown as 0.50 and 0.49
+            (0.496, UsabilityLevel::Slow),
+            (0.494, UsabilityLevel::BatchOnly),
             (0.01, UsabilityLevel::BatchOnly),
         ] {
             assert_eq!(Usability::from_speed(speed).level, level, "{speed} tok/s");
