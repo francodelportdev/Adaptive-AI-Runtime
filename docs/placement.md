@@ -58,7 +58,7 @@ Assumptions:
 
 ### Usability
 
-Every plan with an estimate has a `usability` label. The thresholds are constants in `recommender/usability.rs`.
+Every plan with an estimate has a `usability` label. The thresholds are constants in `recommender/usability.rs`, compared with the speed as the app shows it: two decimals under 1 tok/s, one above.
 
 | Level | Estimated speed | Meaning |
 | --- | --- | --- |

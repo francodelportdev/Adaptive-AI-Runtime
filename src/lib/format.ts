@@ -41,9 +41,10 @@ export function formatTokensShort(tokens: number, locale: string): string {
   return format.format(tokens);
 }
 
-// Tokens per second
+// Tokens per second. The usability level in Rust is picked from the same rounding
 export function formatSpeed(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
+  const digits = value < 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 1 };
+  return new Intl.NumberFormat(locale, digits).format(value);
 }
 
 // Rounded to whole seconds or minutes, e.g. 330 -> "6 min"
