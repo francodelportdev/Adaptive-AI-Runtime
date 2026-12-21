@@ -6,10 +6,9 @@ import { BackendsSettings } from "../features/backends/components/BackendsSettin
 import { HfTokenSettings } from "../features/hf/components/HfTokenSettings";
 import { LocalApiSettings } from "../features/localApi/LocalApiSettings";
 import { About } from "../features/settings/About";
+import { SETTINGS_SECTIONS as SECTIONS, type SettingsSection as Section } from "./types";
 import { LanguageSelector } from "../features/settings/LanguageSelector";
 
-const SECTIONS = ["general", "backends", "localApi", "huggingFace", "about"] as const;
-type Section = (typeof SECTIONS)[number];
 
 const ICONS: Record<Section, LucideIcon> = {
   general: Globe,
@@ -27,9 +26,9 @@ const CONTENT: Record<Section, ReactNode> = {
   about: <About />,
 };
 
-export function SettingsPage() {
+export function SettingsPage({ initialSection = "general" }: { initialSection?: Section }) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<Section>("general");
+  const [section, setSection] = useState<Section>(initialSection);
 
   return (
     <>

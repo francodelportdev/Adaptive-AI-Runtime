@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { invokeCommand } from "../../lib/tauri";
 import { type RuntimeErrorInfo, toRuntimeError } from "../runtime/errors";
 import { useRuntime } from "../runtime/RuntimeProvider";
+import { markFirstChat } from "./firstChat";
 import type { ChatEvent, ChatRole, Timings } from "../runtime/types";
 
 export interface ChatMessage {
@@ -66,6 +67,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           update(assistantId, (m) => ({ ...m, content: m.content + message.data.text }));
         } else if (message.event === "done") {
           update(assistantId, (m) => ({ ...m, status: "done", timings: message.data.timings }));
+          markFirstChat();
         } else {
           update(assistantId, (m) => ({ ...m, status: "cancelled" }));
         }

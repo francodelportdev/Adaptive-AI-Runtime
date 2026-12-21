@@ -9,6 +9,45 @@ export interface RepoSummary {
   license: string | null;
   gated: Gate;
   lastModified: string | null;
+  parameterCount: number | null;
+  architecture: string | null;
+  // null when neither the architecture nor the name tells
+  moe: boolean | null;
+}
+
+export const SEARCH_SORTS = ["downloads", "likes", "lastModified"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
+
+// Applied by Hugging Face itself
+export interface SearchFilters {
+  sort: SearchSort;
+  license: string | null;
+  minParameters: number | null;
+  maxParameters: number | null;
+}
+
+export const USE_CASES = ["chat", "coding", "reasoning", "lightweight"] as const;
+export type UseCase = (typeof USE_CASES)[number];
+
+export interface CuratedModel {
+  repo: string;
+  use: UseCase;
+  parameters: number;
+  moe: boolean;
+}
+
+// How one representative quantization of a repo would run here
+export interface QuickPlan {
+  repo: string;
+  quant: string | null;
+  sizeBytes: number | null;
+  plan: Plan | null;
+  error: HfError | null;
+}
+
+export interface CuratedPick {
+  model: CuratedModel;
+  quick: QuickPlan;
 }
 
 export const QUALITY_TIERS = [
