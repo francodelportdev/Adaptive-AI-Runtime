@@ -12,11 +12,78 @@
     "collapse": "Collapse sidebar ({{shortcut}})",
     "expand": "Expand sidebar ({{shortcut}})"
   },
-  "pages": {
-    "dashboard": {
-      "description": "Overview of your local AI runtime."
+  "dashboard": {
+    "start": {
+      "title": "Getting started",
+      "progress": "{{done}} of {{total}} done",
+      "hide": "Hide",
+      "show": "Show getting started",
+      "done": "done",
+      "todo": "to do",
+      "steps": {
+        "backend": {
+          "title": "Install a backend",
+          "detail": "llama.cpp runs the models. Pick the build for your hardware."
+        },
+        "model": {
+          "title": "Download a first model",
+          "detail": "Pick one of the suggestions or search Hugging Face."
+        },
+        "speed": {
+          "title": "Measure the speed",
+          "detail": "A short benchmark turns the estimates into numbers from this computer."
+        },
+        "chat": {
+          "title": "Have a first chat",
+          "detail": "Load a model and send it a message."
+        }
+      }
     },
-    "comingSoon": "Coming soon."
+    "machine": {
+      "title": "Your machine",
+      "loading": "Reading the hardware…",
+      "error": "Could not read the hardware.",
+      "threads_one": "{{count}} thread",
+      "threads_other": "{{count}} threads",
+      "gpu": "{{name}} ({{vram}})",
+      "dedicatedGpu": "Dedicated GPU",
+      "noGpu": "no dedicated GPU",
+      "goodFor": "good for models up to ~{{dense}}B",
+      "goodForMoe": "good for models up to ~{{dense}}B, or MoE up to ~{{moe}}B",
+      "tooSmall": "too little memory for local models",
+      "basisSpeed": "Sizes at 4 bits per weight. The dense limit keeps the measured speed above 5 tok/s; MoE models read only a few experts per token, so memory limits them.",
+      "basisMemory": "Sizes at 4 bits per weight, limited by the memory free with other apps closed.",
+      "basisUnmeasured": "Sizes at 4 bits per weight, limited by memory only. Large models may be slow until the speed is measured.",
+      "measure": "Measure the speed for a better estimate",
+      "powerSaving": {
+        "title": "Power-saving mode is on",
+        "detail": "Your system prefers saving energy ({{setting}}), which can make models run much slower. Choose a performance mode in your system settings; this app never changes it."
+      }
+    },
+    "recommended": {
+      "title": "Recommended for this machine",
+      "more": "More models",
+      "hint": "For each use, the largest curated model that runs from memory at a usable speed here, checked at Q4_K_M or a similar 4-bit quantization.",
+      "loading": "Checking the curated models against this machine…",
+      "none": "None of the curated models runs well here. Search for smaller models in Discover.",
+      "moe": "{{params}} MoE",
+      "speed": "Estimated ~{{speed}} tok/s",
+      "noSpeed": "No speed estimate yet: measure the speed first",
+      "download": "Download {{quant}}",
+      "downloading": "Downloading…",
+      "downloaded": "In your library"
+    },
+    "status": {
+      "title": "Status",
+      "model": "Model",
+      "loadModel": "Load a model",
+      "api": "Local API",
+      "apiOn": "On",
+      "apiOff": "Off",
+      "apiSettings": "Settings",
+      "disk": "Free space for models",
+      "unknown": "Unknown"
+    }
   },
   "settings": {
     "language": {
@@ -567,7 +634,7 @@
       "label": "Search models",
       "placeholder": "e.g. Qwen3 4B",
       "submit": "Search",
-      "hint": "Text-generation GGUF models, most downloaded first.",
+      "hint": "Text-generation GGUF models from Hugging Face.",
       "searching": "Searching…",
       "none": "No GGUF models found.",
       "results": "Search results"
@@ -718,6 +785,54 @@
         "balanced": "Better quality while keeping the largest context and most of the speed",
         "quality": "The best quality that runs comfortably",
         "context": "The file that allows the largest context"
+      }
+    },
+    "fit": {
+      "checking": "Checking fit…",
+      "unknown": "Fit unknown",
+      "noQuant": "No GGUF model",
+      "status": "{{quant}}: {{status}}",
+      "speed": "~{{speed}} tok/s"
+    },
+    "use": {
+      "chat": "General chat",
+      "coding": "Coding",
+      "reasoning": "Reasoning",
+      "lightweight": "Lightweight"
+    },
+    "curated": {
+      "title": "Suggestions",
+      "hint": "Hand-picked models from Hugging Face, checked against this machine as they scroll into view.",
+      "back": "Back to suggestions"
+    },
+    "filters": {
+      "label": "Filters",
+      "size": "Size",
+      "license": "License",
+      "use": "Use",
+      "architecture": "Architecture",
+      "sort": "Sort by",
+      "any": "Any",
+      "otherLicense": "Other",
+      "dense": "Dense",
+      "moe": "MoE",
+      "fits": "Fits on this machine",
+      "reset": "Clear filters",
+      "noneMatch": "No models match these filters.",
+      "useHint": "Use is guessed from the repo name and size; Hugging Face does not tag it.",
+      "sizes": {
+        "any": "Any",
+        "upTo2": "Up to 2B",
+        "2to5": "2–5B",
+        "5to10": "5–10B",
+        "10to20": "10–20B",
+        "20to40": "20–40B",
+        "over40": "Over 40B"
+      },
+      "sorts": {
+        "downloads": "Downloads",
+        "likes": "Likes",
+        "lastModified": "Recently updated"
       }
     }
   },

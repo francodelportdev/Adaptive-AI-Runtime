@@ -1,0 +1,934 @@
+[
+ {
+  "id": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+  "sha": "a06e946bb6b655725eafa393f4a9745d460374c9",
+  "gated": false,
+  "gguf": {
+   "total": 4022468096,
+   "architecture": "qwen3"
+  },
+  "siblings": [
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-F16.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q4_1.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Instruct-2507-UD-Q8_K_XL.gguf"
+   }
+  ]
+ },
+ {
+  "id": "ggml-org/gemma-3-4b-it-GGUF",
+  "sha": "d0976223747697cb51e056d85c532013931fe52e",
+  "gated": false,
+  "gguf": {
+   "total": 3880099328,
+   "architecture": "gemma3"
+  },
+  "siblings": [
+   {
+    "rfilename": "gemma-3-4b-it-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "gemma-3-4b-it-Q8_0.gguf"
+   },
+   {
+    "rfilename": "gemma-3-4b-it-f16.gguf"
+   },
+   {
+    "rfilename": "mmproj-model-f16.gguf"
+   }
+  ]
+ },
+ {
+  "id": "Qwen/Qwen3-8B-GGUF",
+  "sha": "7c41481f57cb95916b40956ab2f0b139b296d974",
+  "gated": false,
+  "gguf": {
+   "total": 8190735360,
+   "architecture": "qwen3"
+  },
+  "siblings": [
+   {
+    "rfilename": "Qwen3-8B-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-8B-Q5_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-8B-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-8B-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-8B-Q8_0.gguf"
+   }
+  ]
+ },
+ {
+  "id": "Qwen/Qwen3-14B-GGUF",
+  "sha": "530227a7d994db8eca5ab5ced2fb692b614357fd",
+  "gated": false,
+  "gguf": {
+   "total": 14768307200,
+   "architecture": "qwen3"
+  },
+  "siblings": [
+   {
+    "rfilename": "Qwen3-14B-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-14B-Q5_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-14B-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-14B-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-14B-Q8_0.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF",
+  "sha": "eea7b2be5805a5f151f8847ede8e5f9a9284bf77",
+  "gated": false,
+  "gguf": {
+   "total": 30532122624,
+   "architecture": "qwen3moe"
+  },
+  "siblings": [
+   {
+    "rfilename": "BF16/Qwen3-30B-A3B-Instruct-2507-BF16-00001-of-00002.gguf"
+   },
+   {
+    "rfilename": "BF16/Qwen3-30B-A3B-Instruct-2507-BF16-00002-of-00002.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q4_1.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-Q8_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Instruct-2507-UD-TQ1_0.gguf"
+   }
+  ]
+ },
+ {
+  "id": "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF",
+  "sha": "f86cb2c1fa58255f8052cc32aeede1b7482d4361",
+  "gated": false,
+  "gguf": {
+   "total": 1777088000,
+   "architecture": "qwen2"
+  },
+  "siblings": [
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q2_k.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q3_k_m.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q4_0.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q5_0.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q5_k_m.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q6_k.gguf"
+   },
+   {
+    "rfilename": "qwen2.5-coder-1.5b-instruct-q8_0.gguf"
+   }
+  ]
+ },
+ {
+  "id": "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF",
+  "sha": "1f629da0c8bed16b9e50cee91c70693650e66c35",
+  "gated": false,
+  "gguf": {
+   "total": 7615616512,
+   "architecture": "qwen2"
+  },
+  "siblings": [
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-IQ3_M.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-IQ3_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q3_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_0_4_4.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_0_4_8.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_0_8_8.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q5_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q6_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen2.5-Coder-7B-Instruct-f16.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+  "sha": "b17cb02dd882d5b6ab62fc777ad2995f19668350",
+  "gated": false,
+  "gguf": {
+   "total": 30532122624,
+   "architecture": "qwen3moe"
+  },
+  "siblings": [
+   {
+    "rfilename": "BF16/Qwen3-Coder-30B-A3B-Instruct-BF16-00001-of-00002.gguf"
+   },
+   {
+    "rfilename": "BF16/Qwen3-Coder-30B-A3B-Instruct-BF16-00002-of-00002.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q4_1.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-Q8_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-Coder-30B-A3B-Instruct-UD-TQ1_0.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/Qwen3-4B-Thinking-2507-GGUF",
+  "sha": "f40adb104d4d44aee52f398b60597c5866a973a3",
+  "gated": false,
+  "gguf": {
+   "total": 4022468096,
+   "architecture": "qwen3"
+  },
+  "siblings": [
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-F16.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q4_1.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-4B-Thinking-2507-UD-Q8_K_XL.gguf"
+   },
+   {
+    "rfilename": "imatrix_unsloth.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF",
+  "sha": "eb48357c179d34dbf515983f798dfb8752a0f261",
+  "gated": false,
+  "gguf": {
+   "total": 8190735360,
+   "architecture": "qwen3"
+  },
+  "siblings": [
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-BF16.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q2_K.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q4_0.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q4_1.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q6_K.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-Q8_0.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "DeepSeek-R1-0528-Qwen3-8B-UD-Q8_K_XL.gguf"
+   }
+  ]
+ },
+ {
+  "id": "ggml-org/gpt-oss-20b-GGUF",
+  "sha": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+  "gated": false,
+  "gguf": {
+   "total": 20914757184,
+   "architecture": "gpt-oss"
+  },
+  "siblings": [
+   {
+    "rfilename": "eagle3-gpt-oss-20b-BF16.gguf"
+   },
+   {
+    "rfilename": "eagle3-gpt-oss-20b-Q8_0.gguf"
+   },
+   {
+    "rfilename": "gpt-oss-20b-MXFP4.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/Qwen3-30B-A3B-Thinking-2507-GGUF",
+  "sha": "a9b37aaac12b2bd0098783a443429543dd76a14d",
+  "gated": false,
+  "gguf": {
+   "total": 30532122624,
+   "architecture": "qwen3moe"
+  },
+  "siblings": [
+   {
+    "rfilename": "BF16/Qwen3-30B-A3B-Thinking-2507-BF16-00001-of-00002.gguf"
+   },
+   {
+    "rfilename": "BF16/Qwen3-30B-A3B-Thinking-2507-BF16-00002-of-00002.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q4_1.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-Q8_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-30B-A3B-Thinking-2507-UD-TQ1_0.gguf"
+   }
+  ]
+ },
+ {
+  "id": "ggml-org/gemma-3-1b-it-GGUF",
+  "sha": "f9c28bcd85737ffc5aef028638d3341d49869c27",
+  "gated": false,
+  "gguf": {
+   "total": 999885952,
+   "architecture": "gemma3"
+  },
+  "siblings": [
+   {
+    "rfilename": "gemma-3-1b-it-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "gemma-3-1b-it-Q8_0.gguf"
+   },
+   {
+    "rfilename": "gemma-3-1b-it-f16.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/Qwen3-1.7B-GGUF",
+  "sha": "d7f544eead698dbd1f15126ef60b45a1e1933222",
+  "gated": false,
+  "gguf": {
+   "total": 1720574976,
+   "architecture": "qwen3"
+  },
+  "siblings": [
+   {
+    "rfilename": "Qwen3-1.7B-BF16.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-IQ4_NL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-IQ4_XS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q3_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q4_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q4_1.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q4_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q5_K_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-Q8_0.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-IQ1_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-IQ1_S.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-IQ2_M.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-IQ2_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-IQ3_XXS.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-Q2_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-Q3_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-Q4_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-Q5_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-Q6_K_XL.gguf"
+   },
+   {
+    "rfilename": "Qwen3-1.7B-UD-Q8_K_XL.gguf"
+   }
+  ]
+ },
+ {
+  "id": "ggml-org/SmolLM3-3B-GGUF",
+  "sha": "4965cb60b150737b68a0408c36aeefb65078f894",
+  "gated": false,
+  "gguf": {
+   "total": 3075098624,
+   "architecture": "smollm3"
+  },
+  "siblings": [
+   {
+    "rfilename": "SmolLM3-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "SmolLM3-Q8_0.gguf"
+   },
+   {
+    "rfilename": "SmolLM3-f16.gguf"
+   }
+  ]
+ },
+ {
+  "id": "unsloth/Phi-4-mini-instruct-GGUF",
+  "sha": "78eb92a46fc37e6b524df991ed9aca9bc6aa7b80",
+  "gated": false,
+  "gguf": {
+   "total": 3836021856,
+   "architecture": "phi3"
+  },
+  "siblings": [
+   {
+    "rfilename": "Phi-4-mini-instruct-Q2_K.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct-Q2_K_L.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct-Q3_K_M.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct-Q4_K_M.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct-Q5_K_M.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct-Q6_K.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct.BF16.gguf"
+   },
+   {
+    "rfilename": "Phi-4-mini-instruct.Q8_0.gguf"
+   }
+  ]
+ }
+]

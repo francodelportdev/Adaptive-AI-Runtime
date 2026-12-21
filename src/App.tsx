@@ -11,12 +11,18 @@ import { RuntimeProvider } from "./features/runtime/RuntimeProvider";
 import { ChatPage } from "./pages/ChatPage";
 import { HardwarePage } from "./pages/HardwarePage";
 import { ModelsPage } from "./pages/ModelsPage";
-import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import type { PageId } from "./pages/types";
+import type { NavTarget } from "./pages/types";
 
 function App() {
-  const [activePage, setActivePage] = useState<PageId>("dashboard");
+  const [target, setTarget] = useState<NavTarget>({ page: "dashboard" });
+  // Remounts the page on every navigation, so a link opens the section it names
+  const [visit, setVisit] = useState(0);
+  const navigate = (next: NavTarget) => {
+    setTarget(next);
+    setVisit((n) => n + 1);
+  };
   const { collapsed, toggle } = useSidebarCollapsed();
 
   return (
@@ -29,14 +35,14 @@ function App() {
                 <TitleBar />
                 <div className="flex min-h-0 flex-1">
                   <Sidebar
-                    activePage={activePage}
-                    onNavigate={setActivePage}
+                    activePage={target.page}
+                    onNavigate={(page) => navigate({ page } as NavTarget)}
                     collapsed={collapsed}
                     onToggle={toggle}
                     footer={<RuntimeStatusCard compact={collapsed} />}
                   />
                   <main className="flex min-w-0 flex-1 flex-col">
-                    <ActivePage page={activePage} onNavigate={setActivePage} />
+                    <ActivePage key={visit} target={target} onNavigate={navigate} />
                   </main>
                 </div>
               </div>
@@ -50,17 +56,23 @@ function App() {
 
 export default App;
 
-function ActivePage({ page, onNavigate }: { page: PageId; onNavigate: (page: PageId) => void }) {
-  switch (page) {
+function ActivePage({ target, onNavigate }: { target: NavTarget; onNavigate: (target: NavTarget) => void }) {
+  switch (target.page) {
     case "hardware":
       return <HardwarePage />;
     case "models":
-      return <ModelsPage onOpenChat={() => onNavigate("chat")} />;
+      return (
+        <ModelsPage
+          initialTab={target.tab}
+          initialRepo={target.repo}
+          onOpenChat={() => onNavigate({ page: "chat" })}
+        />
+      );
     case "chat":
       return <ChatPage />;
     case "settings":
-      return <SettingsPage />;
-    default:
-      return <PlaceholderPage page={page} />;
+      return <SettingsPage initialSection={target.section} />;
+    case "dashboard":
+      return <DashboardPage onNavigate={onNavigate} />;
   }
 }

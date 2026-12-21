@@ -2,6 +2,7 @@ mod budget;
 mod ggml;
 mod plan;
 mod profile;
+mod summary;
 mod tiers;
 mod usability;
 
@@ -21,6 +22,7 @@ use crate::model::{self, ModelError};
 pub use budget::{DiskBudget, GpuBudget, MeasuredThreads, MemoryBudget};
 pub use plan::{DeviceMode, Plan, PlanStatus, plan_for_context, recommend};
 pub use profile::ModelProfile;
+pub use summary::{LimitedBy, SizeLimits, size_limits};
 pub use tiers::{Tier, Tiers};
 pub use usability::{Usability, UsabilityLevel};
 

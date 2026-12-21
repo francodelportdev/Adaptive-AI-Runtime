@@ -15,14 +15,20 @@ import { type Library, useLibrary } from "../features/models/useLibrary";
 import { useModelAnalysis } from "../features/models/useModelAnalysis";
 import { PlanPanel } from "../features/recommender/components/PlanPanel";
 import { useRecommendation } from "../features/recommender/useRecommendation";
+import type { ModelsTab as Tab } from "./types";
 
-type Tab = "library" | "discover";
 const TABS: readonly Tab[] = ["library", "discover"];
 
-export function ModelsPage({ onOpenChat }: { onOpenChat: () => void }) {
+interface ModelsPageProps {
+  onOpenChat: () => void;
+  initialTab?: Tab;
+  initialRepo?: string;
+}
+
+export function ModelsPage({ onOpenChat, initialTab = "library", initialRepo }: ModelsPageProps) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("library");
-  const [repo, setRepo] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>(initialRepo ? "discover" : initialTab);
+  const [repo, setRepo] = useState<string | null>(initialRepo ?? null);
   const library = useLibrary();
   const analysis = useModelAnalysis();
   const tabsId = useId();
@@ -93,7 +99,8 @@ function DiscoverTab({ repo, onSelect, library, onShowLibrary }: DiscoverTabProp
           {repo ? (
             <RepoDetail key={repo} repo={repo} library={library} />
           ) : (
-            <div className="flex flex-1 items-center justify-center text-muted">
+            // Top-aligned: the suggestions beside it can make this panel taller than the window
+            <div className="flex justify-center pt-24 text-center text-muted">
               <p>{t("hf.empty")}</p>
             </div>
           )}

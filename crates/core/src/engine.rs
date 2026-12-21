@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::watch;
 use tokio::task::spawn_blocking;
@@ -15,14 +16,15 @@ use crate::benchmark::{
 use crate::events::{Event, EventHandler};
 use crate::hardware::{HardwareInfo, disk_for};
 use crate::hf::{
-    self, AnalysisCache, DownloadPlan, DownloadProgress, HF_URL, HfClient, HfError,
-    PartialDownload, QuantPriority, RemoteModel, RepoPlans, RepoSummary,
+    self, AnalysisCache, CuratedPick, DownloadPlan, DownloadProgress, HF_URL, HfClient, HfError,
+    PartialDownload, QuantPriority, QuickPlan, RemoteModel, RepoFile, RepoInfo, RepoPlans,
+    RepoSummary, SearchFilters,
 };
 use crate::library::{LibraryError, ModelEntry, ModelLibrary, Origin, RemovedModel};
 use crate::paths::AppPaths;
 use crate::recommender::{
-    ModelSummary, Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, build_plan,
-    current_budget, plan_with_summary, tuning_key,
+    ModelSummary, Plan, PlanBackend, PlanStatus, ProfileCache, RecommendError, SizeLimits,
+    build_plan, current_budget, plan_with_summary, recommend, size_limits, tuning_key,
 };
 use crate::runtime::{
     BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, FlagCache, Keyring, LOCALHOST,
@@ -51,6 +53,8 @@ pub struct Engine {
     hf_token_override: std::sync::Mutex<Option<String>>,
     hf_analyses: Arc<AnalysisCache>,
     download: DownloadSlot,
+    // Repo listings for quick checks, so scrolling back does not ask again
+    repos: std::sync::Mutex<HashMap<String, (Instant, RepoInfo)>>,
 }
 
 // What the library shows about a model besides its entry. Without a plan, the file could not be read
@@ -82,6 +86,25 @@ impl Drop for DownloadGuard<'_> {
 
 // How many headers are read at once when planning a repo
 const PARALLEL_ANALYSES: usize = 4;
+// Files change rarely, and a stale listing only delays seeing a new quantization
+const REPO_CACHE_TTL: Duration = Duration::from_secs(600);
+
+// What the dashboard says about this machine, from the same data the plans use
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineSummary {
+    pub logical_cores: Option<usize>,
+    pub ram_total_bytes: u64,
+    // The GPU plans would use; None without dedicated VRAM
+    pub gpu_name: Option<String>,
+    pub vram_total_bytes: Option<u64>,
+    #[serde(flatten)]
+    pub limits: SizeLimits,
+    // The energy preference that slows the CPU down, if one is active
+    pub power_saving: Option<String>,
+    // Free space on the disk that holds the models folder
+    pub models_disk_free_bytes: Option<u64>,
+}
 
 impl Engine {
     // `tokio` is the runtime that reaps llama-server
@@ -109,6 +132,7 @@ impl Engine {
             hf_token_override: std::sync::Mutex::new(None),
             hf_analyses: Arc::new(AnalysisCache::new(&paths.data)),
             download: DownloadSlot::default(),
+            repos: std::sync::Mutex::default(),
         })
     }
 
@@ -642,8 +666,148 @@ impl Engine {
         HfClient::new(HF_URL, token)
     }
 
-    pub async fn hf_search(&self, query: &str) -> Result<Vec<RepoSummary>, HfError> {
-        self.hf_client().await?.search(query).await
+    pub async fn hf_search(
+        &self,
+        query: &str,
+        filters: &SearchFilters,
+    ) -> Result<Vec<RepoSummary>, HfError> {
+        self.hf_client().await?.search(query, filters).await
+    }
+
+    async fn repo_info(&self, client: &HfClient, repo: &str) -> Result<RepoInfo, HfError> {
+        let cached = self.repos.lock().ok().and_then(|repos| {
+            repos
+                .get(repo)
+                .filter(|(at, _)| at.elapsed() < REPO_CACHE_TTL)
+                .map(|(_, info)| info.clone())
+        });
+        if let Some(info) = cached {
+            return Ok(info);
+        }
+        let info = client.repo(repo).await?;
+        if let Ok(mut repos) = self.repos.lock() {
+            repos.insert(repo.to_owned(), (Instant::now(), info.clone()));
+        }
+        Ok(info)
+    }
+
+    // Reads the header of one quantization over Range requests; cached on disk by commit
+    async fn analyze(
+        &self,
+        client: &HfClient,
+        repo: &str,
+        revision: &str,
+        files: Vec<RepoFile>,
+        limit: Arc<tokio::sync::Semaphore>,
+    ) -> Result<RemoteModel, HfError> {
+        let Some(first) = files.first() else {
+            return Err(HfError::InvalidResponse("no files".into()));
+        };
+        let key = AnalysisCache::key(repo, revision, first);
+        if let Some(model) = self.hf_analyses.get(&key) {
+            return Ok(model);
+        }
+        let _permit = limit
+            .acquire_owned()
+            .await
+            .map_err(|e| HfError::Network(e.to_string()))?;
+        let (client, handle) = (client.clone(), tokio::runtime::Handle::current());
+        let (repo, revision) = (repo.to_owned(), revision.to_owned());
+        let model: RemoteModel =
+            spawn_blocking(move || hf::analyze_remote(&client, &handle, &repo, &revision, &files))
+                .await
+                .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+        self.hf_analyses.insert(key, model.clone());
+        Ok(model)
+    }
+
+    async fn hf_budget(&self) -> Result<crate::recommender::MemoryBudget, HfError> {
+        let backend = self.plan_backend().await;
+        let (tuning, disks) = (self.tuning.clone(), self.disks.clone());
+        let folder = self.library.dir().to_path_buf();
+        Ok(spawn_blocking(move || {
+            current_budget(&HardwareInfo::collect(), backend, &tuning, &disks, &folder)
+        })
+        .await
+        .map_err(|e| HfError::Io(std::io::Error::other(e)))??)
+    }
+
+    // Plans one representative quantization of each repo: enough to tell whether it fits,
+    // without reading every header. Failures stay with their repo
+    pub async fn hf_quick_plans(&self, repos: &[String]) -> Result<Vec<QuickPlan>, HfError> {
+        let client = self.hf_client().await?;
+        let budget = self.hf_budget().await?;
+        let limit = Arc::new(tokio::sync::Semaphore::new(PARALLEL_ANALYSES));
+        let plans = repos.iter().map(|repo| {
+            let (client, budget, limit) = (&client, &budget, Arc::clone(&limit));
+            async move {
+                let quick = |quant: Option<&hf::QuantFiles>, plan, error| QuickPlan {
+                    repo: repo.clone(),
+                    quant: quant.map(|q| q.quant.clone()),
+                    size_bytes: quant.map(|q| q.size_bytes),
+                    plan,
+                    error,
+                };
+                let info = match self.repo_info(client, repo).await {
+                    Ok(info) => info,
+                    Err(error) => return quick(None, None, Some(error)),
+                };
+                let quants = hf::group_quants(&info.files);
+                let Some(chosen) = hf::representative_quant(&quants) else {
+                    return quick(None, None, None);
+                };
+                let analyzed = self
+                    .analyze(
+                        client,
+                        &info.id,
+                        &info.revision,
+                        chosen.files.clone(),
+                        limit,
+                    )
+                    .await;
+                match analyzed {
+                    Ok(model) => quick(Some(chosen), Some(recommend(&model.profile, budget)), None),
+                    Err(error) => quick(Some(chosen), None, Some(error)),
+                }
+            }
+        });
+        Ok(futures_join_all(plans).await)
+    }
+
+    // For each use, the largest curated model that runs well here
+    pub async fn curated_picks(&self) -> Result<Vec<CuratedPick>, HfError> {
+        let models = hf::curated();
+        let repos: Vec<String> = models.iter().map(|m| m.repo.clone()).collect();
+        let plans = self.hf_quick_plans(&repos).await?;
+        Ok(hf::pick_for_machine(
+            models.into_iter().zip(plans).collect(),
+        ))
+    }
+
+    pub async fn machine_summary(&self) -> Result<MachineSummary, RecommendError> {
+        let backend = self.plan_backend().await;
+        let (tuning, disks) = (self.tuning.clone(), self.disks.clone());
+        let folder = self.library.dir().to_path_buf();
+        spawn_blocking(move || {
+            let hardware = HardwareInfo::collect();
+            let budget = current_budget(&hardware, backend, &tuning, &disks, &folder)?;
+            let gpu = hardware
+                .gpus
+                .iter()
+                .filter(|gpu| gpu.memory_type == crate::hardware::GpuMemoryType::Dedicated)
+                .max_by_key(|gpu| gpu.vram_total_bytes);
+            Ok(MachineSummary {
+                logical_cores: hardware.cpu.as_ref().map(|cpu| cpu.logical_cores),
+                ram_total_bytes: budget.ram_total,
+                gpu_name: gpu.and_then(|gpu| gpu.name.clone()),
+                vram_total_bytes: gpu.and_then(|gpu| gpu.vram_total_bytes),
+                limits: size_limits(&budget),
+                power_saving: budget.power_saving.map(str::to_owned),
+                models_disk_free_bytes: disk_for(&hardware.disks, &folder).map(|d| d.free_bytes),
+            })
+        })
+        .await
+        .map_err(|e| RecommendError::Task(e.to_string()))?
     }
 
     // Reads the header of every quantization over Range requests and plans each one for
@@ -667,54 +831,21 @@ impl Engine {
     ) -> Result<RepoPlans, HfError> {
         let priority = priority.unwrap_or_else(|| self.quant_priority());
         let client = self.hf_client().await?;
-        let info = client.repo(repo).await?;
+        let info = self.repo_info(&client, repo).await?;
         let quants = hf::group_quants(&info.files);
         let limit = Arc::new(tokio::sync::Semaphore::new(PARALLEL_ANALYSES));
-        let handle = tokio::runtime::Handle::current();
-        let tasks: Vec<_> = quants
-            .iter()
-            .map(|quant| {
-                let (client, handle, limit) = (client.clone(), handle.clone(), Arc::clone(&limit));
-                let cache = Arc::clone(&self.hf_analyses);
-                let (repo, revision) = (info.id.clone(), info.revision.clone());
-                let files = quant.files.clone();
-                tokio::spawn(async move {
-                    let Some(first) = files.first() else {
-                        return Err(HfError::InvalidResponse("no files".into()));
-                    };
-                    let key = AnalysisCache::key(&repo, &revision, first);
-                    if let Some(model) = cache.get(&key) {
-                        return Ok(model);
-                    }
-                    let _permit = limit
-                        .acquire_owned()
-                        .await
-                        .map_err(|e| HfError::Network(e.to_string()))?;
-                    let model: RemoteModel = spawn_blocking(move || {
-                        hf::analyze_remote(&client, &handle, &repo, &revision, &files)
-                    })
-                    .await
-                    .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
-                    cache.insert(key, model.clone());
-                    Ok(model)
-                })
-            })
-            .collect();
-        let mut models = Vec::with_capacity(tasks.len());
-        for task in tasks {
-            models.push(
-                task.await
-                    .map_err(|e| HfError::Io(std::io::Error::other(e)))?,
-            );
-        }
-        let backend = self.plan_backend().await;
-        let (tuning, disks) = (self.tuning.clone(), self.disks.clone());
-        let folder = self.library.dir().to_path_buf();
-        let budget = spawn_blocking(move || {
-            current_budget(&HardwareInfo::collect(), backend, &tuning, &disks, &folder)
-        })
-        .await
-        .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+        let analyses = quants.iter().map(|quant| {
+            let limit = Arc::clone(&limit);
+            self.analyze(
+                &client,
+                &info.id,
+                &info.revision,
+                quant.files.clone(),
+                limit,
+            )
+        });
+        let models = futures_join_all(analyses).await;
+        let budget = self.hf_budget().await?;
         Ok(hf::plan_quants(&info, quants, models, &budget, priority))
     }
 
@@ -871,6 +1002,32 @@ impl Engine {
         }
         self.backends.uninstall(id, &self.runtime).await
     }
+}
+
+// Runs the futures concurrently on this task and keeps their order
+async fn futures_join_all<F: std::future::Future>(
+    futures: impl IntoIterator<Item = F>,
+) -> Vec<F::Output> {
+    let mut pending: Vec<std::pin::Pin<Box<F>>> = futures.into_iter().map(Box::pin).collect();
+    let mut results: Vec<Option<F::Output>> = pending.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut done = true;
+        for (future, result) in pending.iter_mut().zip(results.iter_mut()) {
+            if result.is_none() {
+                match future.as_mut().poll(cx) {
+                    std::task::Poll::Ready(output) => *result = Some(output),
+                    std::task::Poll::Pending => done = false,
+                }
+            }
+        }
+        if done {
+            std::task::Poll::Ready(())
+        } else {
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+    results.into_iter().flatten().collect()
 }
 
 fn unix_now() -> u64 {

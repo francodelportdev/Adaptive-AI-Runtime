@@ -12,11 +12,78 @@
     "collapse": "Contraer la barra lateral ({{shortcut}})",
     "expand": "Expandir la barra lateral ({{shortcut}})"
   },
-  "pages": {
-    "dashboard": {
-      "description": "Resumen de tu runtime de IA local."
+  "dashboard": {
+    "start": {
+      "title": "Primeros pasos",
+      "progress": "{{done}} de {{total}} hechos",
+      "hide": "Ocultar",
+      "show": "Mostrar primeros pasos",
+      "done": "hecho",
+      "todo": "pendiente",
+      "steps": {
+        "backend": {
+          "title": "Instalar un backend",
+          "detail": "llama.cpp ejecuta los modelos. Elige la versión para tu hardware."
+        },
+        "model": {
+          "title": "Descargar un primer modelo",
+          "detail": "Elige una de las sugerencias o busca en Hugging Face."
+        },
+        "speed": {
+          "title": "Medir la velocidad",
+          "detail": "Una prueba breve convierte las estimaciones en números de este equipo."
+        },
+        "chat": {
+          "title": "Tener un primer chat",
+          "detail": "Carga un modelo y envíale un mensaje."
+        }
+      }
     },
-    "comingSoon": "Próximamente."
+    "machine": {
+      "title": "Tu equipo",
+      "loading": "Leyendo el hardware…",
+      "error": "No se pudo leer el hardware.",
+      "threads_one": "{{count}} hilo",
+      "threads_other": "{{count}} hilos",
+      "gpu": "{{name}} ({{vram}})",
+      "dedicatedGpu": "GPU dedicada",
+      "noGpu": "sin GPU dedicada",
+      "goodFor": "bien para modelos de hasta ~{{dense}}B",
+      "goodForMoe": "bien para modelos de hasta ~{{dense}}B, o MoE de hasta ~{{moe}}B",
+      "tooSmall": "muy poca memoria para modelos locales",
+      "basisSpeed": "Tamaños a 4 bits por peso. El límite denso mantiene la velocidad medida por encima de 5 tok/s; los modelos MoE leen solo algunos expertos por token, así que los limita la memoria.",
+      "basisMemory": "Tamaños a 4 bits por peso, limitados por la memoria libre con las demás apps cerradas.",
+      "basisUnmeasured": "Tamaños a 4 bits por peso, limitados solo por la memoria. Los modelos grandes pueden ir lentos hasta que se mida la velocidad.",
+      "measure": "Mide la velocidad para una estimación mejor",
+      "powerSaving": {
+        "title": "El modo de ahorro de energía está activado",
+        "detail": "Tu sistema prefiere ahorrar energía ({{setting}}), lo que puede hacer que los modelos vayan mucho más lentos. Elige un modo de rendimiento en los ajustes del sistema; esta app nunca lo cambia."
+      }
+    },
+    "recommended": {
+      "title": "Recomendados para este equipo",
+      "more": "Más modelos",
+      "hint": "Para cada uso, el modelo seleccionado más grande que funciona desde la memoria a una velocidad usable aquí, comprobado en Q4_K_M o una cuantización de 4 bits similar.",
+      "loading": "Comprobando los modelos seleccionados en este equipo…",
+      "none": "Ninguno de los modelos seleccionados funciona bien aquí. Busca modelos más pequeños en Descubrir.",
+      "moe": "{{params}} MoE",
+      "speed": "Estimado ~{{speed}} tok/s",
+      "noSpeed": "Aún sin estimación de velocidad: mide la velocidad primero",
+      "download": "Descargar {{quant}}",
+      "downloading": "Descargando…",
+      "downloaded": "En tu biblioteca"
+    },
+    "status": {
+      "title": "Estado",
+      "model": "Modelo",
+      "loadModel": "Cargar un modelo",
+      "api": "API local",
+      "apiOn": "Activada",
+      "apiOff": "Desactivada",
+      "apiSettings": "Ajustes",
+      "disk": "Espacio libre para modelos",
+      "unknown": "Desconocido"
+    }
   },
   "settings": {
     "language": {
@@ -567,7 +634,7 @@
       "label": "Buscar modelos",
       "placeholder": "p. ej. Qwen3 4B",
       "submit": "Buscar",
-      "hint": "Modelos GGUF de generación de texto, los más descargados primero.",
+      "hint": "Modelos GGUF de generación de texto de Hugging Face.",
       "searching": "Buscando…",
       "none": "No se encontraron modelos GGUF.",
       "results": "Resultados de la búsqueda"
@@ -718,6 +785,54 @@
         "balanced": "Más calidad conservando el mayor contexto y casi toda la velocidad",
         "quality": "La mejor calidad que funciona holgada",
         "context": "El archivo que permite el mayor contexto"
+      }
+    },
+    "fit": {
+      "checking": "Comprobando…",
+      "unknown": "Ajuste desconocido",
+      "noQuant": "Sin modelo GGUF",
+      "status": "{{quant}}: {{status}}",
+      "speed": "~{{speed}} tok/s"
+    },
+    "use": {
+      "chat": "Chat general",
+      "coding": "Programación",
+      "reasoning": "Razonamiento",
+      "lightweight": "Ligeros"
+    },
+    "curated": {
+      "title": "Sugerencias",
+      "hint": "Modelos de Hugging Face elegidos a mano, comprobados en este equipo a medida que aparecen en pantalla.",
+      "back": "Volver a las sugerencias"
+    },
+    "filters": {
+      "label": "Filtros",
+      "size": "Tamaño",
+      "license": "Licencia",
+      "use": "Uso",
+      "architecture": "Arquitectura",
+      "sort": "Ordenar por",
+      "any": "Cualquiera",
+      "otherLicense": "Otra",
+      "dense": "Denso",
+      "moe": "MoE",
+      "fits": "Cabe en este equipo",
+      "reset": "Quitar filtros",
+      "noneMatch": "Ningún modelo coincide con estos filtros.",
+      "useHint": "El uso se deduce del nombre y el tamaño del repo; Hugging Face no lo etiqueta.",
+      "sizes": {
+        "any": "Cualquiera",
+        "upTo2": "Hasta 2B",
+        "2to5": "2–5B",
+        "5to10": "5–10B",
+        "10to20": "10–20B",
+        "20to40": "20–40B",
+        "over40": "Más de 40B"
+      },
+      "sorts": {
+        "downloads": "Descargas",
+        "likes": "Me gusta",
+        "lastModified": "Actualizados recientemente"
       }
     }
   },

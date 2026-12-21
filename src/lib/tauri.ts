@@ -6,10 +6,15 @@ import type { HardwareInfo } from "../features/hardware/types";
 import type {
   DownloadProgress,
   PartialDownload,
+  CuratedModel,
+  CuratedPick,
   QuantPriority,
+  QuickPlan,
   RepoPlans,
   RepoSummary,
+  SearchFilters,
 } from "../features/hf/types";
+import type { MachineSummary } from "../features/dashboard/types";
 import type { ModelAnalysis, ModelEntry, ModelOverview, RemovedModel } from "../features/models/types";
 import type { Plan } from "../features/recommender/types";
 import type {
@@ -55,7 +60,12 @@ export interface Commands {
   get_model_overviews: { args: undefined; result: ModelOverview[] };
   // Deletes downloaded models; registered files are only forgotten
   remove_model: { args: { id: string }; result: RemovedModel };
-  hf_search: { args: { query: string }; result: RepoSummary[] };
+  hf_search: { args: { query: string; filters: SearchFilters }; result: RepoSummary[] };
+  // Plans one representative quantization per repo, enough to tell whether it fits
+  hf_quick_plans: { args: { repos: string[] }; result: QuickPlan[] };
+  hf_curated: { args: undefined; result: CuratedModel[] };
+  hf_curated_picks: { args: undefined; result: CuratedPick[] };
+  get_machine_summary: { args: undefined; result: MachineSummary };
   hf_plans: { args: { repo: string }; result: RepoPlans };
   hf_download: { args: { repo: string; quant: string }; result: ModelEntry };
   hf_resume: { args: { id: string }; result: ModelEntry };

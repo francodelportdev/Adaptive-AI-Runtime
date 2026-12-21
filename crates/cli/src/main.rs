@@ -205,7 +205,11 @@ fn hf(command: HfCommand, token: Option<String>) -> Result<(), Box<dyn Error>> {
     engine.override_hf_token(token);
     tokio.block_on(async {
         match command {
-            HfCommand::Search { query } => print_json(&engine.hf_search(&query.join(" ")).await?),
+            HfCommand::Search { query } => print_json(
+                &engine
+                    .hf_search(&query.join(" "), &Default::default())
+                    .await?,
+            ),
             HfCommand::Plan { repo, priority } => {
                 print_json(&engine.hf_plans(&repo, priority.map(Into::into)).await?)
             }

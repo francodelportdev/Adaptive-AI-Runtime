@@ -5,10 +5,12 @@ use reqwest::header::{AUTHORIZATION, HeaderMap, RANGE, RETRY_AFTER};
 use reqwest::{RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::curated::is_moe;
 use super::error::HfError;
 
 pub const HF_URL: &str = "https://huggingface.co";
-const SEARCH_LIMIT: u32 = 30;
+// Filters that only the app applies need more results to choose from
+const SEARCH_LIMIT: u32 = 50;
 const MAX_ERROR_CHARS: usize = 300;
 const USER_AGENT: &str = concat!("adaptive-ai-runtime/", env!("CARGO_PKG_VERSION"));
 
@@ -75,6 +77,15 @@ struct RawSummary {
     #[serde(default)]
     tags: Vec<String>,
     card_data: Option<CardData>,
+    #[serde(default)]
+    gguf: Option<RawGguf>,
+}
+
+// What Hugging Face read from the repo's GGUF files
+#[derive(Debug, Default, Deserialize)]
+struct RawGguf {
+    total: Option<u64>,
+    architecture: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -86,6 +97,40 @@ pub struct RepoSummary {
     pub license: Option<String>,
     pub gated: Gate,
     pub last_modified: Option<String>,
+    pub parameter_count: Option<u64>,
+    pub architecture: Option<String>,
+    // None when neither the architecture nor the name tells
+    pub moe: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchSort {
+    #[default]
+    Downloads,
+    Likes,
+    LastModified,
+}
+
+impl SearchSort {
+    fn api_name(self) -> &'static str {
+        match self {
+            Self::Downloads => "downloads",
+            Self::Likes => "likes",
+            Self::LastModified => "lastModified",
+        }
+    }
+}
+
+// Filters Hugging Face applies itself
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SearchFilters {
+    pub sort: SearchSort,
+    // A license id such as "apache-2.0"
+    pub license: Option<String>,
+    pub min_parameters: Option<u64>,
+    pub max_parameters: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -143,6 +188,15 @@ pub struct RepoInfo {
     pub files: Vec<RepoFile>,
 }
 
+// Hugging Face's own count, e.g. "min:1000000000,max:5000000000"
+fn parameter_range(min: Option<u64>, max: Option<u64>) -> Option<String> {
+    let parts: Vec<String> = [("min", min), ("max", max)]
+        .into_iter()
+        .filter_map(|(name, value)| Some(format!("{name}:{}", value?)))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(","))
+}
+
 pub fn parse_search(json: &str) -> Result<Vec<RepoSummary>, HfError> {
     let raw: Vec<RawSummary> =
         serde_json::from_str(json).map_err(|e| HfError::InvalidResponse(e.to_string()))?;
@@ -150,11 +204,17 @@ pub fn parse_search(json: &str) -> Result<Vec<RepoSummary>, HfError> {
         .into_iter()
         .map(|r| RepoSummary {
             license: license_of(r.card_data.as_ref(), &r.tags),
+            moe: is_moe(
+                r.gguf.as_ref().and_then(|g| g.architecture.as_deref()),
+                &r.id,
+            ),
             id: r.id,
             downloads: r.downloads,
             likes: r.likes,
             gated: r.gated,
             last_modified: r.last_modified,
+            parameter_count: r.gguf.as_ref().and_then(|g| g.total),
+            architecture: r.gguf.and_then(|g| g.architecture),
         })
         .collect())
 }
@@ -228,19 +288,32 @@ impl HfClient {
         }
     }
 
-    pub async fn search(&self, query: &str) -> Result<Vec<RepoSummary>, HfError> {
+    pub async fn search(
+        &self,
+        query: &str,
+        filters: &SearchFilters,
+    ) -> Result<Vec<RepoSummary>, HfError> {
         let limit = SEARCH_LIMIT.to_string();
         let mut params: Vec<(&str, &str)> = vec![
             ("filter", "gguf"),
             ("pipeline_tag", "text-generation"),
-            ("sort", "downloads"),
+            ("sort", filters.sort.api_name()),
             ("direction", "-1"),
             ("limit", &limit),
         ];
         if !query.trim().is_empty() {
             params.push(("search", query.trim()));
         }
+        let license = filters.license.as_ref().map(|l| format!("license:{l}"));
+        if let Some(license) = &license {
+            params.push(("filter", license));
+        }
+        let range = parameter_range(filters.min_parameters, filters.max_parameters);
+        if let Some(range) = &range {
+            params.push(("num_parameters", range));
+        }
         for field in [
+            "gguf",
             "downloads",
             "likes",
             "gated",
@@ -441,6 +514,16 @@ mod tests {
         assert_eq!(results[0].downloads, 1_234_559);
         assert_eq!(results[0].license.as_deref(), Some("apache-2.0"));
         assert_eq!(results[0].gated, Gate::Open);
+    }
+
+    #[test]
+    fn builds_the_parameter_range() {
+        assert_eq!(parameter_range(None, None), None);
+        assert_eq!(
+            parameter_range(Some(1), Some(5)).as_deref(),
+            Some("min:1,max:5")
+        );
+        assert_eq!(parameter_range(None, Some(5)).as_deref(), Some("max:5"));
     }
 
     #[test]
