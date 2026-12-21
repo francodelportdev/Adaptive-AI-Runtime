@@ -171,6 +171,23 @@ fn group_by_device(entries: impl IntoIterator<Item = MountEntry>) -> Vec<DiskInf
     groups
 }
 
+// The disk that holds `path`, or its closest existing folder
+pub fn disk_for<'a>(disks: &'a [DiskInfo], path: &std::path::Path) -> Option<&'a DiskInfo> {
+    let path = path.ancestors().find_map(|p| p.canonicalize().ok())?;
+    disks
+        .iter()
+        .filter_map(|disk| {
+            let mounts = disk.mount_points.iter().map(std::path::Path::new);
+            let depth = mounts
+                .filter(|mount| path.starts_with(mount))
+                .map(|mount| mount.as_os_str().len())
+                .max()?;
+            Some((depth, disk))
+        })
+        .max_by_key(|(depth, _)| *depth)
+        .map(|(_, disk)| disk)
+}
+
 // Free space on the disk that holds `path`, which must exist; None when it cannot be told
 pub fn free_space(path: &std::path::Path) -> Option<u64> {
     let path = path.canonicalize().ok()?;
@@ -241,6 +258,20 @@ mod tests {
         ]);
 
         assert_eq!(disks.len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_the_disk_with_the_deepest_mount_point() {
+        let temp = std::env::temp_dir().canonicalize().expect("temp");
+        let disks = group_by_device([
+            entry("/dev/sda1", "/", "ext4", 100),
+            entry("/dev/sdb1", &temp.to_string_lossy(), "ext4", 100),
+        ]);
+        let device = |path: &std::path::Path| disk_for(&disks, path).map(|d| d.device.as_str());
+        // A folder that does not exist yet belongs to its closest existing parent
+        assert_eq!(device(&temp.join("missing/m.gguf")), Some("/dev/sdb1"));
+        assert_eq!(device(std::path::Path::new("/")), Some("/dev/sda1"));
     }
 
     #[test]

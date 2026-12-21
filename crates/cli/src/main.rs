@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use adaptive_runtime_core::benchmark::ThreadBenchmark;
+use adaptive_runtime_core::benchmark::{DiskBenchmark, ThreadBenchmark};
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{HfError, QuantPriority};
 use adaptive_runtime_core::recommender::Plan;
@@ -40,6 +40,11 @@ enum Command {
         /// core counts and saves the best one for later plans
         #[arg(long, value_name = "N,N", value_delimiter = ',')]
         threads: Option<Vec<usize>>,
+    },
+    /// Measure how fast the disk that holds a file is read, for plans that run from disk
+    BenchDisk {
+        /// Any large file on that disk, such as a GGUF model; it is only read
+        file: PathBuf,
     },
     /// Serve the local HTTP API (OpenAI-compatible chat plus runtime endpoints) until Ctrl+C
     Serve {
@@ -139,6 +144,7 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
         Command::Hardware => print_json(&HardwareInfo::collect()),
         Command::Plan { model, context } => print_json(&plan(&model, context)?),
         Command::Bench { model, threads } => print_json(&bench(&model, threads)?),
+        Command::BenchDisk { file } => print_json(&bench_disk(&file)?),
         Command::Serve {
             host,
             port,
@@ -262,6 +268,11 @@ fn bench(model: &Path, threads: Option<Vec<usize>>) -> Result<ThreadBenchmark, B
     Ok(tokio.block_on(engine.benchmark_threads(model, threads))?)
 }
 
+fn bench_disk(file: &Path) -> Result<DiskBenchmark, Box<dyn Error>> {
+    let (tokio, engine) = engine()?;
+    Ok(tokio.block_on(engine.benchmark_disk(file))?)
+}
+
 fn plan(model: &Path, context: Option<u64>) -> Result<Plan, Box<dyn Error>> {
     let (tokio, engine) = engine()?;
     let plan = tokio.block_on(async {
@@ -304,6 +315,10 @@ mod tests {
             })
         ));
         assert!(parse(&["plan"]).is_err());
+        assert!(matches!(
+            parse(&["bench-disk", "m.gguf"]),
+            Ok(Command::BenchDisk { .. })
+        ));
         assert!(matches!(
             parse(&["bench", "m.gguf", "--threads", "2,4"]),
             Ok(Command::Bench { threads: Some(threads), .. }) if threads == [2, 4]

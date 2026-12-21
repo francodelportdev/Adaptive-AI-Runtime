@@ -91,16 +91,48 @@ pub struct MeasuredBandwidth {
     pub tokens_per_second: f64,
 }
 
+// Benchmark results plus what is needed to derive bandwidths from them
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Measurement {
+    pub measured_at_unix: u64,
+    pub results: Vec<BenchmarkResult>,
+    // Weights read per generated token; older records only have the file size
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes_per_token: Option<u64>,
+    // How the results that used the GPU split those reads
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_reads: Option<GpuReads>,
+    // The weights did not all fit in free memory, so the speed says nothing about bandwidth
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exceeded_memory: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuReads {
+    pub vram_bytes: u64,
+    pub ram_bytes: u64,
+}
+
+impl Measurement {
+    fn fastest_where(&self, uses: impl Fn(&BenchmarkResult) -> bool) -> Option<f64> {
+        self.results
+            .iter()
+            .filter(|r| uses(r))
+            .map(|r| r.generation_tokens_per_second)
+            .filter(|speed| *speed > 0.0)
+            .max_by(f64::total_cmp)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Record {
     #[serde(flatten)]
     key: TuningKey,
-    measured_at_unix: u64,
-    results: Vec<BenchmarkResult>,
-    // Weights read per generated token; older records only have the file size
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    bytes_per_token: Option<u64>,
+    #[serde(flatten)]
+    measurement: Measurement,
 }
 
 // Read from disk every time, because the app and the CLI share the file
@@ -127,7 +159,7 @@ impl TuningStore {
     pub fn best(&self, key: &TuningKey) -> Option<BenchmarkResult> {
         let records = self.load();
         let record = records.iter().find(|r| r.key == *key)?;
-        fastest(&record.results).copied()
+        fastest(&record.measurement.results).copied()
     }
 
     // Memory bandwidth implied by the latest CPU-only measurement on this machine and backend.
@@ -141,15 +173,17 @@ impl TuningStore {
         self.load()
             .iter()
             .filter(|r| r.key.machine == *machine && r.key.backend == *backend)
+            .filter(|r| !r.measurement.exceeded_memory)
             .filter_map(|r| {
-                let best = fastest(&r.results).filter(|b| b.gpu_layers == 0)?;
+                let speed = r.measurement.fastest_where(|b| b.gpu_layers == 0)?;
+                let size = r.measurement.bytes_per_token;
                 Some((
-                    r.measured_at_unix,
-                    r.bytes_per_token.unwrap_or(r.key.model.size_bytes),
-                    best.generation_tokens_per_second,
+                    r.measurement.measured_at_unix,
+                    size.unwrap_or(r.key.model.size_bytes),
+                    speed,
                 ))
             })
-            .filter(|(_, size, speed)| *size > 0 && *speed > 0.0)
+            .filter(|(_, size, _)| *size > 0)
             .max_by_key(|(at, _, _)| *at)
             .map(
                 |(_, bytes_per_token, tokens_per_second)| MeasuredBandwidth {
@@ -160,30 +194,51 @@ impl TuningStore {
             )
     }
 
-    pub fn save(
-        &self,
-        key: TuningKey,
-        results: Vec<BenchmarkResult>,
-        measured_at_unix: u64,
-        bytes_per_token: Option<u64>,
-    ) -> io::Result<()> {
+    // VRAM bandwidth implied by the measurements that used the GPU. When part of the weights
+    // stayed in RAM, the time spent there is taken out using the RAM bandwidth
+    pub fn vram_bandwidth(&self, machine: &MachineKey, backend: &BackendKey) -> Option<f64> {
+        let ram = self.bandwidth(machine, backend).map(|b| b.bytes_per_second);
+        self.load()
+            .iter()
+            .filter(|r| r.key.machine == *machine && r.key.backend == *backend)
+            .filter(|r| !r.measurement.exceeded_memory)
+            .filter_map(|r| {
+                let reads = r
+                    .measurement
+                    .gpu_reads
+                    .filter(|reads| reads.vram_bytes > 0)?;
+                let speed = r.measurement.fastest_where(|b| b.gpu_layers > 0)?;
+                let in_ram = match reads.ram_bytes {
+                    0 => 0.0,
+                    bytes => bytes as f64 / ram?,
+                };
+                let in_vram = 1.0 / speed - in_ram;
+                (in_vram > 0.0).then(|| {
+                    // A model held whole in VRAM needs no correction, so it is the better source
+                    let order = (reads.ram_bytes == 0, r.measurement.measured_at_unix);
+                    (order, reads.vram_bytes as f64 / in_vram)
+                })
+            })
+            .max_by_key(|(order, _)| *order)
+            .map(|(_, bandwidth)| bandwidth)
+    }
+
+    pub fn save(&self, key: TuningKey, measurement: Measurement) -> io::Result<()> {
         let mut records = self.load();
         records.retain(|r| r.key != key);
-        records.push(Record {
-            key,
-            measured_at_unix,
-            results,
-            bytes_per_token,
-        });
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let temporary = self
-            .path
-            .with_extension(format!("{}.tmp", std::process::id()));
-        fs::write(&temporary, serde_json::to_string_pretty(&records)?)?;
-        fs::rename(temporary, &self.path)
+        records.push(Record { key, measurement });
+        write_json(&self.path, &records)
     }
+}
+
+// Replaces the file in one step, so a crash never leaves half of it
+pub fn write_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&temporary, serde_json::to_string_pretty(value)?)?;
+    fs::rename(temporary, path)
 }
 
 #[cfg(test)]
@@ -216,6 +271,86 @@ mod tests {
         }
     }
 
+    fn measurement(results: Vec<BenchmarkResult>, at: u64, bytes: Option<u64>) -> Measurement {
+        Measurement {
+            measured_at_unix: at,
+            results,
+            bytes_per_token: bytes,
+            ..Measurement::default()
+        }
+    }
+
+    #[test]
+    fn reads_records_of_older_versions() {
+        let json = r#"[{"machine":{"cpu":"CPU","ramGib":16},"backend":{"kind":"managed","build":1,"variant":"cpu"},
+            "model":{"sizeBytes":2000,"modifiedNanos":1},"measuredAtUnix":5,
+            "results":[{"threads":2,"gpuLayers":0,"promptTokensPerSecond":14.0,"generationTokensPerSecond":6.0}]}]"#;
+        let dir = std::env::temp_dir().join(format!("old-tuning-{}", std::process::id()));
+        let store = TuningStore::new(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(&store.path, json).expect("write");
+        let key = key(16, 1, 2000);
+        let measured = store.bandwidth(&key.machine, &key.backend);
+        assert_eq!(measured.map(|m| m.bytes_per_second), Some(12_000.0));
+        fs::remove_dir_all(dir).expect("clean");
+    }
+
+    #[test]
+    fn derives_vram_bandwidth_from_gpu_measurements() {
+        let dir = std::env::temp_dir().join(format!("vram-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = TuningStore::new(&dir);
+        let gpu = |speed| BenchmarkResult {
+            gpu_layers: 10,
+            ..result(4, speed)
+        };
+        let reads = |vram_bytes, ram_bytes| {
+            Some(GpuReads {
+                vram_bytes,
+                ram_bytes,
+            })
+        };
+        let first = key(16, 1, 3_000);
+        let vram = || store.vram_bandwidth(&first.machine, &first.backend);
+        // Half of the time goes to 1000 bytes at 10,000 B/s in RAM
+        let hybrid = |results| Measurement {
+            gpu_reads: reads(2_000, 1_000),
+            ..measurement(results, 10, Some(3_000))
+        };
+        store
+            .save(first.clone(), hybrid(vec![gpu(5.0)]))
+            .expect("save");
+        assert_eq!(vram(), None, "RAM was not measured");
+        // 3000 bytes per token on the CPU alone at 10/3 tok/s
+        let results = vec![gpu(5.0), result(4, 10.0 / 3.0)];
+        store.save(first.clone(), hybrid(results)).expect("save");
+        assert!((vram().expect("vram") - 20_000.0).abs() < 1e-6);
+        // Older, but it needs no correction
+        let whole = Measurement {
+            gpu_reads: reads(1_000, 0),
+            ..measurement(vec![gpu(50.0)], 5, Some(1_000))
+        };
+        store.save(key(16, 1, 1_000), whole).expect("save");
+        assert!((vram().expect("vram") - 50_000.0).abs() < 1e-6);
+        fs::remove_dir_all(dir).expect("clean");
+    }
+
+    #[test]
+    fn ignores_the_bandwidth_of_a_model_read_from_disk() {
+        let dir = std::env::temp_dir().join(format!("thrash-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = TuningStore::new(&dir);
+        let slow = key(16, 1, 9_000);
+        let measured = Measurement {
+            exceeded_memory: true,
+            ..measurement(vec![result(4, 0.1)], 99, Some(2_000))
+        };
+        store.save(slow.clone(), measured).expect("save");
+        assert!(store.bandwidth(&slow.machine, &slow.backend).is_none());
+        assert_eq!(store.best(&slow).map(|r| r.threads), Some(4));
+        fs::remove_dir_all(dir).expect("clean");
+    }
+
     #[test]
     fn derives_bandwidth_from_the_latest_cpu_measurement() {
         let dir = std::env::temp_dir().join(format!("bandwidth-{}", std::process::id()));
@@ -224,13 +359,19 @@ mod tests {
         let old = key(16, 1, 4_000_000_000);
         let new = key(16, 1, 2_000_000_000);
         store
-            .save(old.clone(), vec![result(4, 5.0)], 10, None)
+            .save(old.clone(), measurement(vec![result(4, 5.0)], 10, None))
             .expect("save");
         store
-            .save(new.clone(), vec![result(2, 8.0), result(4, 10.0)], 20, None)
+            .save(
+                new.clone(),
+                measurement(vec![result(2, 8.0), result(4, 10.0)], 20, None),
+            )
             .expect("save");
         store
-            .save(key(32, 1, 1_000_000_000), vec![result(4, 99.0)], 30, None)
+            .save(
+                key(32, 1, 1_000_000_000),
+                measurement(vec![result(4, 99.0)], 30, None),
+            )
             .expect("save");
         let measured = store
             .bandwidth(&new.machine, &new.backend)
@@ -240,7 +381,10 @@ mod tests {
         // A MoE measurement counts the bytes it read per token, not its file size
         let moe = key(16, 1, 9_000_000_000);
         store
-            .save(moe.clone(), vec![result(4, 10.0)], 40, Some(3_000_000_000))
+            .save(
+                moe.clone(),
+                measurement(vec![result(4, 10.0)], 40, Some(3_000_000_000)),
+            )
             .expect("save");
         let measured = store
             .bandwidth(&moe.machine, &moe.backend)
@@ -263,14 +407,18 @@ mod tests {
         assert_eq!(threads(&key(16, 1, 5)), None);
 
         let results = vec![result(2, 5.0), result(4, 6.0)];
-        store.save(key(16, 1, 5), results, 0, None).expect("save");
+        store
+            .save(key(16, 1, 5), measurement(results, 0, None))
+            .expect("save");
         assert_eq!(threads(&key(16, 1, 5)), Some(4));
         for other in [key(8, 1, 5), key(16, 2, 5), key(16, 1, 6)] {
             assert_eq!(threads(&other), None);
         }
 
         let newer = vec![result(2, 7.0), result(4, 6.0)];
-        store.save(key(16, 1, 5), newer, 1, None).expect("save");
+        store
+            .save(key(16, 1, 5), measurement(newer, 1, None))
+            .expect("save");
         assert_eq!(threads(&key(16, 1, 5)), Some(2));
         assert_eq!(store.load().len(), 1);
 

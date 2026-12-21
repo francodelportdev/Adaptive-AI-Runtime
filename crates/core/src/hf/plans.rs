@@ -44,7 +44,7 @@ pub struct QuantPlan {
     pub file_count: usize,
     // Weights read per generated token: less than the file for mixture-of-experts models
     pub bytes_per_token: Option<u64>,
-    // Only on the CPU and with a measured bandwidth
+    // None when a tier the plan uses was not measured
     pub estimated_tokens_per_second: Option<f64>,
     // None when the header could not be read
     pub plan: Option<Plan>,
@@ -344,7 +344,7 @@ fn percent(share: f64) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::recommender::{GpuBudget, ModelProfile};
+    use crate::recommender::{DiskBudget, GpuBudget, ModelProfile};
 
     fn model(file_size_bytes: u64) -> RemoteModel {
         RemoteModel {
@@ -354,8 +354,12 @@ mod tests {
             context_length: Some(4096),
             profile: ModelProfile {
                 layer_bytes: vec![file_size_bytes / 4; 4],
+                expert_layer_bytes: vec![0; 4],
+                expert_count: 0,
+                expert_used_count: 0,
                 non_layer_bytes: 0,
                 output_bytes: 0,
+                lookup_bytes: 0,
                 kv_bytes_per_token_per_layer: 1024,
                 max_context: Some(4096),
                 file_size_bytes,
@@ -401,6 +405,9 @@ mod tests {
             threads: Some(4),
             measured_threads: None,
             measured_bandwidth,
+            vram_bandwidth: None,
+            disk: DiskBudget::UNKNOWN,
+            expert_placement: false,
             power_saving: None,
         }
     }
@@ -560,17 +567,21 @@ mod tests {
 
     #[test]
     fn estimates_moe_speed_from_the_experts_used() {
-        let mut moe = model(8 * GB);
-        moe.profile.bytes_per_token = 2 * GB;
+        // All of the weights are experts, a quarter of them used
+        let mut moe = model(4 * GB);
+        moe.profile.expert_layer_bytes = moe.profile.layer_bytes.clone();
+        moe.profile.expert_count = 8;
+        moe.profile.expert_used_count = 2;
+        moe.profile.bytes_per_token = GB;
         let plans = plan_quants(
             &repo(),
-            vec![quant("Q4_K_M", 8 * GB)],
+            vec![quant("Q4_K_M", 4 * GB)],
             vec![Ok(moe)],
             &budget(Some(bandwidth(20e9))),
             QuantPriority::Balanced,
         );
         let speed = plans.quants[0].estimated_tokens_per_second.expect("speed");
-        assert!((speed - 10.0).abs() < 1e-9, "{speed}");
+        assert!((speed - 20.0).abs() < 1e-9, "{speed}");
     }
 
     #[test]

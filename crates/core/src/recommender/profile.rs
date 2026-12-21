@@ -8,14 +8,22 @@ use super::ggml::tensor_bytes;
 #[serde(rename_all = "camelCase")]
 pub struct ModelProfile {
     pub layer_bytes: Vec<u64>,
+    // Routed experts of each layer, included in layer_bytes; the rest of the layer is shared
+    pub expert_layer_bytes: Vec<u64>,
+    pub expert_count: u64,
+    // Experts each token is routed to
+    pub expert_used_count: u64,
     pub non_layer_bytes: u64,
     // Output projection, included in non_layer_bytes; moves to VRAM on full offload
     pub output_bytes: u64,
+    // Embedding table read one row at a time, included in non_layer_bytes; 0 when it doubles as
+    // the output projection, which is read whole
+    pub lookup_bytes: u64,
     pub kv_bytes_per_token_per_layer: u64,
     pub max_context: Option<u64>,
     pub file_size_bytes: u64,
-    // Weights read to generate one token: all of them, except that a mixture-of-experts
-    // model only reads the experts each token is routed to
+    // Weights read to generate one token: all of them, except for the embedding table and for
+    // the experts a token is not routed to
     pub bytes_per_token: u64,
     // True when sizes come from the file size because a tensor type is unknown
     pub weights_from_file_size: bool,
@@ -26,7 +34,20 @@ impl ModelProfile {
         self.layer_bytes.len() as u64
     }
 
-    #[cfg(test)]
+    pub fn is_moe(&self) -> bool {
+        self.expert_layer_bytes.iter().any(|&b| b > 0)
+    }
+
+    // Part of these expert weights that one token is expected to read
+    pub fn active_experts(&self, expert_bytes: u64) -> u64 {
+        if self.expert_count == 0 {
+            return expert_bytes;
+        }
+        let active = u128::from(expert_bytes) * u128::from(self.expert_used_count)
+            / u128::from(self.expert_count);
+        u64::try_from(active).unwrap_or(u64::MAX)
+    }
+
     pub fn total_weight_bytes(&self) -> u64 {
         self.layer_bytes
             .iter()
@@ -49,7 +70,7 @@ impl ModelProfile {
         let mut output_bytes = None;
         let mut token_embd_bytes = None;
         let mut weights_from_file_size = false;
-        let mut expert_bytes = 0u64;
+        let mut expert_layer_bytes = vec![0u64; layers_usize];
 
         for tensor in &model.tensors {
             let Some(bytes) = tensor
@@ -59,11 +80,16 @@ impl ModelProfile {
                 weights_from_file_size = true;
                 break;
             };
-            if is_expert_tensor(&tensor.name) {
-                expert_bytes = expert_bytes.saturating_add(bytes);
-            }
             match layer_index(&tensor.name).and_then(|i| layer_bytes.get_mut(i)) {
-                Some(slot) => *slot = slot.saturating_add(bytes),
+                Some(slot) => {
+                    *slot = slot.saturating_add(bytes);
+                    if is_expert_tensor(&tensor.name)
+                        && let Some(experts) =
+                            layer_index(&tensor.name).and_then(|i| expert_layer_bytes.get_mut(i))
+                    {
+                        *experts = experts.saturating_add(bytes);
+                    }
+                }
                 None => {
                     non_layer_bytes = non_layer_bytes.saturating_add(bytes);
                     match tensor.name.as_str() {
@@ -76,40 +102,54 @@ impl ModelProfile {
         }
 
         // Tied embeddings: without an output tensor, token_embd doubles as the output
+        let mut lookup_bytes = output_bytes.and(token_embd_bytes).unwrap_or(0);
         let mut output_bytes = output_bytes.or(token_embd_bytes).unwrap_or(0);
 
         if weights_from_file_size {
             output_bytes = 0;
+            lookup_bytes = 0;
             // Without per-tensor sizes, spread the file evenly over the layers
             let per_layer = info.file_size_bytes / layers;
             layer_bytes = vec![per_layer; layers_usize];
             non_layer_bytes = info.file_size_bytes - per_layer * layers;
         }
 
-        let total = layer_bytes
-            .iter()
-            .fold(non_layer_bytes, |acc, &b| acc.saturating_add(b));
-        let bytes_per_token = match (info.expert_count, info.expert_used_count) {
+        let (expert_count, expert_used_count) = match (info.expert_count, info.expert_used_count) {
             (Some(experts), Some(used))
-                if experts > 0 && used <= experts && !weights_from_file_size =>
+                if used > 0 && used <= experts && !weights_from_file_size =>
             {
-                let inactive =
-                    expert_bytes as u128 * u128::from(experts - used) / u128::from(experts);
-                total.saturating_sub(u64::try_from(inactive).unwrap_or(u64::MAX))
+                (experts, used)
             }
-            _ => total,
+            // Without the routing, every expert counts as read, as in a dense model
+            _ => {
+                expert_layer_bytes = vec![0; layers_usize];
+                (0, 0)
+            }
         };
 
-        Ok(Self {
-            bytes_per_token,
+        let mut profile = Self {
             layer_bytes,
+            expert_layer_bytes,
+            expert_count,
+            expert_used_count,
             non_layer_bytes,
             output_bytes,
+            lookup_bytes,
             kv_bytes_per_token_per_layer,
             max_context: info.context_length,
             file_size_bytes: info.file_size_bytes,
+            bytes_per_token: 0,
             weights_from_file_size,
-        })
+        };
+        let experts = profile
+            .expert_layer_bytes
+            .iter()
+            .fold(0u64, |acc, &b| acc.saturating_add(b));
+        profile.bytes_per_token = profile
+            .total_weight_bytes()
+            .saturating_sub(profile.lookup_bytes)
+            .saturating_sub(experts - profile.active_experts(experts));
+        Ok(profile)
     }
 }
 
@@ -248,6 +288,43 @@ mod tests {
         assert!(profile.weights_from_file_size);
         assert_eq!(profile.layer_bytes, vec![333, 333, 333]);
         assert_eq!(profile.total_weight_bytes(), 1000);
+    }
+
+    #[test]
+    fn classifies_shared_and_expert_tensors() {
+        let mut info = info(Some(2), 0);
+        info.expert_count = Some(8);
+        info.expert_used_count = Some(2);
+        let mut model = ParsedModel {
+            info,
+            tensors: vec![
+                tensor("token_embd.weight", &[256, 100], 0),
+                tensor("output.weight", &[256, 100], 0),
+                // The first layer is dense, as in DeepSeek models
+                tensor("blk.0.ffn_up.weight", &[256, 256], 0),
+                tensor("blk.1.attn_q.weight", &[256, 256], 0),
+                tensor("blk.1.ffn_gate_inp.weight", &[256, 8], 0),
+                tensor("blk.1.ffn_up_shexp.weight", &[256, 256], 0),
+                tensor("blk.1.ffn_up_exps.weight", &[256, 256, 8], 0),
+            ],
+        };
+        let profile = ModelProfile::from_parsed(&model).expect("profile");
+        const MATRIX: u64 = 256 * 256 * 4;
+        const ROUTER: u64 = 256 * 8 * 4;
+        assert!(profile.is_moe());
+        assert_eq!(profile.expert_layer_bytes, [0, 8 * MATRIX]);
+        assert_eq!(profile.layer_bytes, [MATRIX, 10 * MATRIX + ROUTER]);
+        // The embedding table is only looked up, since the output has its own tensor
+        assert_eq!(profile.lookup_bytes, 256 * 100 * 4);
+        assert_eq!(
+            profile.bytes_per_token,
+            256 * 100 * 4 + 3 * MATRIX + ROUTER + 2 * MATRIX
+        );
+
+        // Without the routing, experts cannot be told from weights read every time
+        model.info.expert_used_count = None;
+        let dense = ModelProfile::from_parsed(&model).expect("profile");
+        assert!(!dense.is_moe());
     }
 
     #[test]

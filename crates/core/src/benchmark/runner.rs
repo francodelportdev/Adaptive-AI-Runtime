@@ -7,7 +7,7 @@ use tokio::sync::watch;
 
 use super::error::BenchmarkError;
 use super::output::{BenchmarkResult, parse_progress, parse_results};
-use crate::runtime::Spawner;
+use crate::runtime::{Flags, Placement, Spawner, Tool, probe_flags};
 
 #[cfg(windows)]
 const BENCH_NAME: &str = "llama-bench.exe";
@@ -27,17 +27,17 @@ pub struct BenchmarkRequest {
     pub server: PathBuf,
     pub model: PathBuf,
     pub threads: Vec<usize>,
-    pub gpu_layers: u64,
+    pub placement: Placement,
     pub stall_limit: Duration,
 }
 
 impl BenchmarkRequest {
-    pub fn new(server: PathBuf, model: &Path, threads: Vec<usize>, gpu_layers: u64) -> Self {
+    pub fn new(server: PathBuf, model: &Path, threads: Vec<usize>, placement: Placement) -> Self {
         Self {
             server,
             model: model.to_path_buf(),
             threads,
-            gpu_layers,
+            placement,
             stall_limit: STALL_LIMIT,
         }
     }
@@ -49,7 +49,7 @@ fn bench_path(server: &Path) -> Option<PathBuf> {
     beside(server).or_else(|| beside(&server.canonicalize().ok()?))
 }
 
-fn command(bench: &Path, request: &BenchmarkRequest) -> Command {
+fn command(bench: &Path, request: &BenchmarkRequest, flags: &Flags) -> Command {
     let threads: Vec<String> = request.threads.iter().map(usize::to_string).collect();
     let mut command = Command::new(bench);
     command
@@ -57,7 +57,7 @@ fn command(bench: &Path, request: &BenchmarkRequest) -> Command {
         .arg(&request.model)
         .args(["-p", PROMPT_TOKENS, "-n", GENERATED_TOKENS])
         .args(["-r", REPETITIONS, "-t", &threads.join(",")])
-        .args(["-ngl", &request.gpu_layers.to_string()])
+        .args(request.placement.args(flags, Tool::Bench))
         .args(["-o", "json", "--progress"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -77,7 +77,12 @@ pub async fn run(
     if *cancel.borrow() {
         return Err(BenchmarkError::Cancelled);
     }
-    let mut managed = spawner.spawn(command(&bench, request)).await?;
+    let flags = if request.placement.needs_flags() {
+        probe_flags(&bench).await
+    } else {
+        Flags::default()
+    };
+    let mut managed = spawner.spawn(command(&bench, request, &flags)).await?;
     let child = &mut managed.child;
     let (Some(mut stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
         return Err(BenchmarkError::Failed("no output".into()));
@@ -176,7 +181,12 @@ mod tests {
                 server: self.0.join("llama-server"),
                 model: "/models/a b.gguf".into(),
                 threads: vec![2, 4],
-                gpu_layers: 0,
+                placement: Placement {
+                    gpu_layers: 0,
+                    total_layers: 36,
+                    cpu_expert_layers: 0,
+                    from_disk: false,
+                },
                 stall_limit,
             };
             tokio::time::timeout(

@@ -1,5 +1,5 @@
 use crate::benchmark::MeasuredBandwidth;
-use crate::hardware::{GpuMemoryType, HardwareInfo};
+use crate::hardware::{DiskType, GpuMemoryType, HardwareInfo};
 
 use super::RecommendError;
 
@@ -25,8 +25,28 @@ pub struct MemoryBudget {
     pub measured_threads: Option<MeasuredThreads>,
     // Memory bandwidth implied by a speed measurement on this machine and backend
     pub measured_bandwidth: Option<MeasuredBandwidth>,
+    // Bytes per second, from a measurement that used the GPU
+    pub vram_bandwidth: Option<f64>,
+    // The disk that holds the model
+    pub disk: DiskBudget,
+    // Whether the backend can keep experts on the CPU while their layer is on the GPU
+    pub expert_placement: bool,
     // Active energy preference, when it slows the CPU down
     pub power_saving: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DiskBudget {
+    pub kind: DiskType,
+    // None until the disk is measured
+    pub random_bytes_per_second: Option<f64>,
+}
+
+impl DiskBudget {
+    pub const UNKNOWN: Self = Self {
+        kind: DiskType::Unknown,
+        random_bytes_per_second: None,
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,6 +120,9 @@ impl MemoryBudget {
             threads: hardware.cpu.as_ref().and_then(|cpu| cpu.physical_cores),
             measured_threads: None,
             measured_bandwidth: None,
+            vram_bandwidth: None,
+            disk: DiskBudget::UNKNOWN,
+            expert_placement: false,
             power_saving: hardware
                 .power
                 .as_ref()

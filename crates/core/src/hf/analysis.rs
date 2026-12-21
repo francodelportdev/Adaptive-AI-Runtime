@@ -242,8 +242,12 @@ mod tests {
             context_length: Some(4096),
             profile: ModelProfile {
                 layer_bytes: vec![1, 2],
+                expert_layer_bytes: vec![0, 0],
+                expert_count: 0,
+                expert_used_count: 0,
                 non_layer_bytes: 3,
                 output_bytes: 0,
+                lookup_bytes: 0,
                 kv_bytes_per_token_per_layer: 4,
                 max_context: Some(4096),
                 file_size_bytes: 10,
