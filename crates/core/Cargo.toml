@@ -3,6 +3,8 @@ name = "adaptive-runtime-core"
 description = "Hardware detection, model planning and llama-server management"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [features]
 # Helpers for other crates' tests

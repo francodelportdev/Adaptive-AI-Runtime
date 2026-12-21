@@ -3,6 +3,8 @@ name = "adaptive-runtime-server"
 description = "Local HTTP API for the Adaptive AI Runtime: OpenAI-compatible chat plus runtime endpoints"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 # Stands in for llama-server in the route tests
 [[bin]]

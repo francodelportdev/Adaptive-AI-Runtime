@@ -1,9 +1,11 @@
 [package]
 name = "adaptive-ai-runtime"
 description = "Runs AI models locally and adapts them to your hardware"
-authors = ["you"]
+authors = ["francodelportdev"]
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary

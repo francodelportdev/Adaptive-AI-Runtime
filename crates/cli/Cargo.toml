@@ -3,6 +3,8 @@ name = "adaptive-runtime-cli"
 description = "Headless frontend for the Adaptive AI Runtime core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "adaptive-runtime"
