@@ -14,7 +14,8 @@ First public release, for Linux.
 - Placement of mixture-of-experts models over VRAM, RAM and disk.
 - Discover: search Hugging Face, compare a plan for each quantization before downloading, and download with resume and SHA-256 checks.
 - Backend manager for official llama.cpp builds, with checksum verification and speed comparison.
-- Speed measurements for thread counts, backends and disks.
+- Speed measurements for thread counts, backends and disks. Backend comparisons are saved and shown on each variant.
+- Library with the plan and estimated speed of each model. Downloaded models can be deleted; registered files are only removed from the list.
 - Chat with the loaded model.
 - Local API compatible with OpenAI clients, with endpoints for hardware, plans and model loading.
 - `adaptive-runtime` command line.

@@ -42,7 +42,7 @@ export function ContextSlider({ value, recommended, max, hint, onChange }: Conte
       <div className="flex items-baseline justify-between gap-4">
         <label htmlFor="context-slider" className="font-semibold">
           {t("recommendation.context.label")}
-          <span className="ml-2 font-mono text-xs font-normal text-muted">{tokens}</span>
+          <span className="ml-2 tabular-nums text-xs font-normal text-muted">{tokens}</span>
         </label>
         {hint && <span className="text-xs text-muted">{hint}</span>}
       </div>
@@ -62,7 +62,7 @@ export function ContextSlider({ value, recommended, max, hint, onChange }: Conte
           className="context-slider block w-full"
           style={fill}
         />
-        <div className="relative mt-0.5 h-4 font-mono text-label text-muted">
+        <div className="relative mt-0.5 h-4 tabular-nums text-label text-muted">
           {visibleTicks(steps.length, recommendedIndex).map((tick) => {
             const { className, style } = labelPosition(tick, last);
             return (

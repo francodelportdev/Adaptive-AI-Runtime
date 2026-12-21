@@ -1,6 +1,6 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronIcon } from "../../../components/icons";
 import type { LogLine } from "../types";
 
 export function LogsPanel({ logs }: { logs: LogLine[] }) {
@@ -19,7 +19,7 @@ export function LogsPanel({ logs }: { logs: LogLine[] }) {
     >
       <summary className="flex list-none items-center justify-between rounded-xs font-medium select-none">
         {t("runtime.logs.title", { count: logs.length })}
-        <ChevronIcon className="transition-transform group-open:rotate-180" />
+        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-open:rotate-180" />
       </summary>
       <div
         ref={list}

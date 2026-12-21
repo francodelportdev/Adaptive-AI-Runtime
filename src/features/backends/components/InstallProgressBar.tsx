@@ -32,7 +32,7 @@ export function InstallProgressBar() {
           used={progress?.receivedBytes ?? 0}
           total={progress?.totalBytes ?? 0}
         />
-        <p className="mt-1.5 font-mono text-xs text-muted">{label}</p>
+        <p className="mt-1.5 tabular-nums text-xs text-muted">{label}</p>
       </div>
       <Button onClick={cancelInstall}>{t("backends.cancel")}</Button>
     </div>

@@ -32,7 +32,7 @@ export function DownloadsPanel({ onShowLibrary }: { onShowLibrary: (id: string) 
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="mb-1.5 text-sm font-medium break-all">
-              {active.repo} · <span className="font-mono">{active.quant}</span>
+              {active.repo} · <span className="tabular-nums">{active.quant}</span>
             </p>
             <UsageBar
               role="progressbar"
@@ -41,7 +41,7 @@ export function DownloadsPanel({ onShowLibrary }: { onShowLibrary: (id: string) 
               used={active.receivedBytes}
               total={active.totalBytes}
             />
-            <p className="mt-1.5 font-mono text-xs text-muted">
+            <p className="mt-1.5 tabular-nums text-xs text-muted">
               {t(`hf.progress.${active.phase}`)} · {bytes(active.receivedBytes, active.totalBytes)}
             </p>
           </div>
@@ -57,9 +57,9 @@ export function DownloadsPanel({ onShowLibrary }: { onShowLibrary: (id: string) 
             <li key={partial.id} className="flex items-center gap-3 rounded-tile bg-panel-2 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-sm break-all">
-                  {partial.repo} · <span className="font-mono">{partial.quant}</span>
+                  {partial.repo} · <span className="tabular-nums">{partial.quant}</span>
                 </p>
-                <p className="font-mono text-xs text-muted">
+                <p className="tabular-nums text-xs text-muted">
                   {t("hf.paused")} · {bytes(partial.receivedBytes, partial.totalBytes)}
                 </p>
               </div>

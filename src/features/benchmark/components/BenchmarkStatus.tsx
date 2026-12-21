@@ -23,7 +23,7 @@ export function BenchmarkStatus({ task }: { task: BenchmarkTask }) {
             used={progress?.completed ?? 0}
             total={progress?.total ?? 0}
           />
-          <p className="mt-1.5 font-mono text-xs text-muted">{label}</p>
+          <p className="mt-1.5 tabular-nums text-xs text-muted">{label}</p>
         </div>
         <Button onClick={cancel}>{t("benchmark.cancel")}</Button>
       </div>

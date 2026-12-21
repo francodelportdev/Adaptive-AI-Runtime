@@ -1,6 +1,6 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
 import type { BackendCatalog, BackendRegistry } from "../features/backends/types";
-import type { BackendComparison, DiskBenchmark, ThreadBenchmark } from "../features/benchmark/types";
+import type { BackendComparison, DiskBenchmark, SavedComparison, ThreadBenchmark } from "../features/benchmark/types";
 import type { LocalApiSettings, LocalApiStatus } from "../features/localApi/types";
 import type { HardwareInfo } from "../features/hardware/types";
 import type {
@@ -10,7 +10,7 @@ import type {
   RepoPlans,
   RepoSummary,
 } from "../features/hf/types";
-import type { ModelAnalysis, ModelEntry } from "../features/models/types";
+import type { ModelAnalysis, ModelEntry, ModelOverview, RemovedModel } from "../features/models/types";
 import type { Plan } from "../features/recommender/types";
 import type {
   BackendInfo,
@@ -35,6 +35,7 @@ export interface Commands {
   benchmark_threads: { args: { modelPath: string }; result: ThreadBenchmark };
   benchmark_disk: { args: { filePath: string }; result: DiskBenchmark };
   compare_backend: { args: { id: string; modelPath: string }; result: BackendComparison };
+  get_backend_comparisons: { args: undefined; result: SavedComparison[] };
   cancel_benchmark: { args: undefined; result: null };
   get_local_api: { args: undefined; result: LocalApiStatus };
   set_local_api: { args: { settings: LocalApiSettings }; result: LocalApiStatus };
@@ -51,7 +52,9 @@ export interface Commands {
   };
   cancel_chat: { args: undefined; result: null };
   list_models: { args: undefined; result: ModelEntry[] };
-  remove_model: { args: { id: string }; result: boolean };
+  get_model_overviews: { args: undefined; result: ModelOverview[] };
+  // Deletes downloaded models; registered files are only forgotten
+  remove_model: { args: { id: string }; result: RemovedModel };
   hf_search: { args: { query: string }; result: RepoSummary[] };
   hf_plans: { args: { repo: string }; result: RepoPlans };
   hf_download: { args: { repo: string; quant: string }; result: ModelEntry };

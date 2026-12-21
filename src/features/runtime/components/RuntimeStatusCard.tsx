@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { StatusText } from "../../../components/StatusPill";
+import { Tooltip } from "../../../components/Tooltip";
+import { TONE_TEXT } from "../../../components/tones";
 import { useRuntime } from "../RuntimeProvider";
 import { RUNTIME_STATE_TONES } from "../stateTones";
 
-export function RuntimeStatusCard() {
+export function RuntimeStatusCard({ compact }: { compact: boolean }) {
   const { t } = useTranslation();
   const { status, backend } = useRuntime();
 
@@ -17,6 +19,18 @@ export function RuntimeStatusCard() {
     status.model?.name ??
     (backend.status === "found" ? t(`settings.llamaServer.sources.${backend.info.source}`) : null);
 
+  if (compact) {
+    const state = t(`runtime.states.${status.state}`);
+    return (
+      <Tooltip label={[t("runtime.card.title"), state, status.model?.name].filter(Boolean).join(" · ")}>
+        <span role="status" className={`flex size-9 items-center justify-center ${TONE_TEXT[RUNTIME_STATE_TONES[status.state]]}`}>
+          <span aria-hidden="true" className="size-2.5 rounded-full bg-current" />
+          <span className="sr-only">{`${t("runtime.card.title")}: ${state}`}</span>
+        </span>
+      </Tooltip>
+    );
+  }
+
   return (
     <section
       aria-label={t("runtime.card.title")}
@@ -28,7 +42,7 @@ export function RuntimeStatusCard() {
           <StatusText tone={RUNTIME_STATE_TONES[status.state]} label={t(`runtime.states.${status.state}`)} />
         </span>
       </div>
-      <p className="font-mono text-xs">{backendLabel()}</p>
+      <p className="tabular-nums text-xs">{backendLabel()}</p>
       {detail && (
         <p className="truncate text-xs text-muted" title={detail}>
           {detail}

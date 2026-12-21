@@ -32,7 +32,7 @@ export function CpuCard({ cpu, error }: { cpu: CpuInfo | null; error?: string })
                 {cpu.simd.includes(feature) ? (
                   <Badge label={feature} tone="accent" />
                 ) : (
-                  <span className="rounded-md border border-border-strong px-2 py-[3px] font-mono text-label text-muted">
+                  <span className="rounded-md border border-border-strong px-2 py-[3px] tabular-nums text-label text-muted">
                     {feature} <span aria-hidden="true">✕</span>
                     <span className="sr-only">{t("hardware.cpu.notSupported")}</span>
                   </span>

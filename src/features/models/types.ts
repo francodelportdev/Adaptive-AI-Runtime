@@ -1,3 +1,5 @@
+import type { Plan } from "../recommender/types";
+
 export type QuantizationSource = "fileType" | "tensorTypes";
 
 export interface Quantization {
@@ -63,4 +65,33 @@ export interface ModelEntry {
   modifiedUnix: number | null;
   // Set for models downloaded from Hugging Face
   origin: ModelOrigin | null;
+}
+
+export interface ModelOverview {
+  id: string;
+  name: string | null;
+  quantization: string | null;
+  // null when the file could not be read
+  plan: Plan | null;
+}
+
+export interface RemovedModel {
+  fileDeleted: boolean;
+  freedBytes: number;
+}
+
+export const LIBRARY_ERROR_KINDS = [
+  "notFound",
+  "notGguf",
+  "loaded",
+  "locked",
+  "busy",
+  "notDownloaded",
+  "io",
+] as const;
+export type LibraryErrorKind = (typeof LIBRARY_ERROR_KINDS)[number];
+
+export interface LibraryErrorInfo {
+  kind: LibraryErrorKind | "unknown";
+  message: string | null;
 }

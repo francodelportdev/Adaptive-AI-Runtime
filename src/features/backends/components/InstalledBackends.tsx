@@ -68,7 +68,7 @@ export function InstalledBackends() {
                     {t(backend.checksumVerified ? "backends.verified" : "backends.notVerified")}
                   </p>
                   {backend.devices?.map((device) => (
-                    <p key={device} className="truncate font-mono text-xs text-muted" title={device}>
+                    <p key={device} className="truncate tabular-nums text-xs text-muted" title={device}>
                       {device}
                     </p>
                   ))}

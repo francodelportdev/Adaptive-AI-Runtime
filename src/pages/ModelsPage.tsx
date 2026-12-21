@@ -1,7 +1,7 @@
+import { Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "../components/Alert";
-import { PlusIcon } from "../components/icons";
 import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
 import { SectionLabel } from "../components/SectionLabel";
@@ -9,9 +9,9 @@ import { DownloadsPanel } from "../features/hf/components/DownloadsPanel";
 import { RepoDetail } from "../features/hf/components/RepoDetail";
 import { SearchPanel } from "../features/hf/components/SearchPanel";
 import { LibraryList } from "../features/models/components/LibraryList";
-import { ModelListItem } from "../features/models/components/ModelListItem";
+import { OpenFileItem } from "../features/models/components/OpenFileItem";
 import type { ModelEntry, ModelInfo } from "../features/models/types";
-import { useLibrary } from "../features/models/useLibrary";
+import { type Library, useLibrary } from "../features/models/useLibrary";
 import { useModelAnalysis } from "../features/models/useModelAnalysis";
 import { PlanPanel } from "../features/recommender/components/PlanPanel";
 import { useRecommendation } from "../features/recommender/useRecommendation";
@@ -62,7 +62,7 @@ export function ModelsPage({ onOpenChat }: { onOpenChat: () => void }) {
           className="flex flex-1 flex-col gap-4"
         >
           {tab === "library" ? (
-            <LibraryTab models={library.models} analysis={analysis} onOpenChat={onOpenChat} />
+            <LibraryTab library={library} analysis={analysis} onOpenChat={onOpenChat} />
           ) : (
             <DiscoverTab repo={repo} onSelect={setRepo} library={library.models} onShowLibrary={showInLibrary} />
           )}
@@ -104,14 +104,15 @@ function DiscoverTab({ repo, onSelect, library, onShowLibrary }: DiscoverTabProp
 }
 
 interface LibraryTabProps {
-  models: ModelEntry[];
+  library: Library;
   analysis: ReturnType<typeof useModelAnalysis>;
   onOpenChat: () => void;
 }
 
-function LibraryTab({ models, analysis, onOpenChat }: LibraryTabProps) {
+function LibraryTab({ library, analysis, onOpenChat }: LibraryTabProps) {
   const { t } = useTranslation();
-  const { data, loading, error, selectAndAnalyze, analyzePath } = analysis;
+  const { data, loading, error, selectAndAnalyze, analyzePath, clear } = analysis;
+  const openPath = data?.info.filePath ?? null;
 
   const openButton = (
     <button
@@ -120,16 +121,20 @@ function LibraryTab({ models, analysis, onOpenChat }: LibraryTabProps) {
       disabled={loading}
       className="flex items-center justify-center gap-2 rounded-tile border border-dashed border-border-strong p-3 text-text-soft transition-colors hover:bg-panel hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
     >
-      <PlusIcon />
+      <Plus aria-hidden="true" className="size-3.5 shrink-0" />
       {t(data ? "models.openAnother" : "models.open")}
     </button>
   );
-  const library = (
+  const list = (
     <LibraryList
-      models={models}
-      selectedPath={data?.info.filePath ?? null}
+      library={library}
+      selectedPath={openPath}
       disabled={loading}
       onSelect={(entry) => void analyzePath(entry.path)}
+      // A registered file still exists, so it can stay open
+      onRemoved={(entry) => {
+        if (entry.path === openPath && entry.source === "library") clear();
+      }}
     />
   );
 
@@ -137,18 +142,23 @@ function LibraryTab({ models, analysis, onOpenChat }: LibraryTabProps) {
     <>
       {error && <Alert message={t(`models.errors.${error.kind}`)} detail={error.message} />}
       {data && !loading ? (
-        <ModelWorkspace key={data.info.filePath} model={data.info} onOpenChat={onOpenChat}>
-          {library}
+        <ModelWorkspace
+          key={data.info.filePath}
+          model={data.info}
+          inLibrary={library.models.some((m) => m.path === openPath)}
+          onOpenChat={onOpenChat}
+        >
+          {list}
           {openButton}
         </ModelWorkspace>
       ) : (
         <div className="flex flex-1 gap-6">
           <ModelColumn>
-            {library}
+            {list}
             {openButton}
           </ModelColumn>
           <div className="flex flex-1 items-center justify-center rounded-card border border-border bg-panel p-6 text-muted">
-            <p role="status">{t(loading ? "models.analyzing" : models.length > 0 ? "models.pick" : "models.empty")}</p>
+            <p role="status">{t(loading ? "models.analyzing" : library.models.length > 0 ? "models.pick" : "models.empty")}</p>
           </div>
         </div>
       )}
@@ -158,17 +168,18 @@ function LibraryTab({ models, analysis, onOpenChat }: LibraryTabProps) {
 
 interface ModelWorkspaceProps {
   model: ModelInfo;
+  inLibrary: boolean;
   children: ReactNode;
   onOpenChat: () => void;
 }
 
-function ModelWorkspace({ model, children, onOpenChat }: ModelWorkspaceProps) {
+function ModelWorkspace({ model, inLibrary, children, onOpenChat }: ModelWorkspaceProps) {
   const recommendation = useRecommendation(model.filePath);
 
   return (
     <div className="flex flex-1 gap-6">
       <ModelColumn>
-        <ModelListItem model={model} status={recommendation.recommended?.status ?? null} />
+        {!inLibrary && <OpenFileItem model={model} plan={recommendation.recommended} />}
         {children}
       </ModelColumn>
       <PlanPanel model={model} recommendation={recommendation} onRunStarted={onOpenChat} />
@@ -179,8 +190,8 @@ function ModelWorkspace({ model, children, onOpenChat }: ModelWorkspaceProps) {
 function ModelColumn({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <section aria-label={t("models.current")} className="flex w-56 shrink-0 flex-col gap-2.5 xl:w-66">
-      <SectionLabel>{t("models.current")}</SectionLabel>
+    <section aria-label={t("models.library")} className="flex w-64 shrink-0 flex-col gap-2.5 xl:w-76">
+      <SectionLabel>{t("models.library")}</SectionLabel>
       {children}
     </section>
   );
