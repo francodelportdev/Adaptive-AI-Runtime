@@ -60,6 +60,10 @@ Ids come from the file name, lowercased: `Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.ggu
 | POST | `/v1/runtime/unload` | Stop the loaded model |
 | GET | `/v1/runtime/status` | State, loaded model, its plan and the backend |
 
+The plan's `tiers` give the weights kept in VRAM, RAM and disk, the bytes each one reads per token
+and its measured speed. A `runsFromDisk` plan can be loaded, but may be very slow; see
+[placement.md](placement.md).
+
 One model runs at a time. A chat request for a model that is not loaded loads it first with its
 recommended plan, which can take a while for large models. A model whose plan does not fit in
 memory is refused with `422` and the plan, whose `reasons` explain why. `GET /v1/runtime/plan`

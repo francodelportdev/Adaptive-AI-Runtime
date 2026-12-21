@@ -47,6 +47,31 @@ Saved by the app's measured tuning on 2026-12-16 (16 GB, official CPU build b133
 
 Results vary with load and the CPU's 15 W power limit, so the difference between 2 and 4 threads is not stable.
 
+## Mixture-of-experts models under a 12 GB limit
+
+Measured on 2026-12-21 with the official CPU build b13368, 2 threads and `llama-bench` inside `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0`. The models were evicted from the page cache before each run. The flags are the ones the planner generates.
+
+| Model | Size | Where the weights are | Estimated (tok/s) | Measured generation (tok/s) |
+| --- | --- | --- | --- | --- |
+| gpt-oss-20b MXFP4 | 12.1 GB | RAM | 6.1 | 6.09 (5.96-6.30, 3 runs of 32 tokens) |
+| Qwen3-30B-A3B Q4_K_M | 18.6 GB | RAM and disk | 0.69 | 0.39 (0.27-0.54, first 3 runs of 32 tokens), 0.61 (0.37-1.02, 6 runs of 64 tokens) |
+
+The estimate for Qwen3-30B-A3B is worked out for the 12 GB limit; the app plans with the free RAM instead (0.57-0.78 tok/s that day).
+
+- **Running Qwen3-30B-A3B from this disk is too slow for chat.** At 0.6 tok/s, a 200-token reply takes over 5 minutes. Prompts ran at about 1 tok/s.
+- The disk estimate is a rough guide. In the long run, about 0.28 GB were read per token instead of the 0.39 GB assumed, but at about 150 MB/s instead of the 287 MB/s of the disk benchmark. The two errors partly cancel out.
+- `llama-bench` uses random tokens. Real text may use the experts differently: one short reply through the local API, without the 12 GB limit, ran at 1.1 tok/s.
+- With weight repacking left on, Qwen3-30B-A3B ran out of memory and was killed. Plans that run from disk turn it off.
+
+## Disk
+
+Measured on 2026-12-21 with `bench-disk` (SSD, LUKS + btrfs), twice:
+
+| Reads | Speed (MB/s) |
+| --- | --- |
+| Sequential | 271, 284 |
+| Random, 4 MB blocks | 238, 287 |
+
 ## Integrated GPU
 
 Measured on 2026-12-16.
