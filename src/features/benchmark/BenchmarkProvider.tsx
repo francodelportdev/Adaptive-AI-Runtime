@@ -6,6 +6,7 @@ import {
   type BackendComparison,
   type BenchmarkErrorInfo,
   type BenchmarkProgress,
+  type SavedComparison,
 } from "./types";
 
 const PROGRESS_EVENT = "benchmark-progress";
@@ -18,6 +19,8 @@ interface BenchmarkContextValue {
   // Failure of the last benchmark, kept with the task it belongs to
   failure: { task: BenchmarkTask; error: BenchmarkErrorInfo } | null;
   comparison: BackendComparison | null;
+  // Saved results, newest first
+  comparisons: SavedComparison[];
   // Grows with every saved measurement, so open plans know when to refresh
   measurements: number;
   measureThreads: (modelPath: string) => Promise<void>;
@@ -44,12 +47,20 @@ export function BenchmarkProvider({ children }: { children: ReactNode }) {
   const [failure, setFailure] = useState<BenchmarkContextValue["failure"]>(null);
   const [comparison, setComparison] = useState<BackendComparison | null>(null);
 
+  const [comparisons, setComparisons] = useState<SavedComparison[]>([]);
   const [measurements, setMeasurements] = useState(0);
 
+  // Without them the variants just show no measurement
+  const loadComparisons = useCallback(
+    () => invokeCommand("get_backend_comparisons").then(setComparisons, () => undefined),
+    [],
+  );
+
   useEffect(() => {
+    void loadComparisons();
     const unlisten = listen<BenchmarkProgress>(PROGRESS_EVENT, (event) => setProgress(event.payload));
     return () => void unlisten.then((stop) => stop());
-  }, []);
+  }, [loadComparisons]);
 
   const run = useCallback(async <T,>(task: BenchmarkTask, request: () => Promise<T>): Promise<T | null> => {
     setRunning(task);
@@ -83,14 +94,37 @@ export function BenchmarkProvider({ children }: { children: ReactNode }) {
     async (id: string, modelPath: string) => {
       setComparison(null);
       setComparison(await run("backends", () => invokeCommand("compare_backend", { id, modelPath })));
+      await loadComparisons();
     },
-    [run],
+    [run, loadComparisons],
   );
   const cancel = useCallback(() => void invokeCommand("cancel_benchmark"), []);
 
   const value = useMemo(
-    () => ({ running, progress, failure, comparison, measurements, measureThreads, measureDisk, compareBackend, cancel }),
-    [running, progress, failure, comparison, measurements, measureThreads, measureDisk, compareBackend, cancel],
+    () => ({
+      running,
+      progress,
+      failure,
+      comparison,
+      comparisons,
+      measurements,
+      measureThreads,
+      measureDisk,
+      compareBackend,
+      cancel,
+    }),
+    [
+      running,
+      progress,
+      failure,
+      comparison,
+      comparisons,
+      measurements,
+      measureThreads,
+      measureDisk,
+      compareBackend,
+      cancel,
+    ],
   );
   return <BenchmarkContext.Provider value={value}>{children}</BenchmarkContext.Provider>;
 }

@@ -70,6 +70,8 @@ pub fn run() {
             commands::set_local_api,
             commands::list_models,
             commands::remove_model,
+            commands::get_model_overviews,
+            commands::get_backend_comparisons,
             commands::hf_search,
             commands::hf_plans,
             commands::hf_download,

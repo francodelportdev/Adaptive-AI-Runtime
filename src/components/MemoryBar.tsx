@@ -36,7 +36,7 @@ export function MemoryBar({
       <div className="flex items-baseline justify-between gap-4">
         <span className="font-semibold">{title}</span>
         <span className="text-xs text-muted">
-          <span className="font-mono text-text">{used}</span> {caption}
+          <span className="tabular-nums text-text">{used}</span> {caption}
         </span>
       </div>
       <div aria-hidden="true" className="relative h-3">

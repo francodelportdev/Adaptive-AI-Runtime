@@ -19,6 +19,14 @@ pub enum LibraryError {
     NotFound(String),
     #[error("{0} is not a .gguf file")]
     NotGguf(String),
+    #[error("{0} is loaded; stop it first")]
+    Loaded(String),
+    #[error("another process is managing models: {0}")]
+    Locked(String),
+    #[error("a benchmark or a download is using the models")]
+    Busy,
+    #[error("{0} was not downloaded by the app, so the app does not delete it")]
+    NotDownloaded(String),
     #[error("I/O error: {0}")]
     Io(#[from] io::Error),
 }
@@ -28,6 +36,10 @@ impl Serialize for LibraryError {
         let kind = match self {
             Self::NotFound(_) => "notFound",
             Self::NotGguf(_) => "notGguf",
+            Self::Loaded(_) => "loaded",
+            Self::Locked(_) => "locked",
+            Self::Busy => "busy",
+            Self::NotDownloaded(_) => "notDownloaded",
             Self::Io(_) => "io",
         };
         let mut state = serializer.serialize_struct("LibraryError", 2)?;
@@ -65,6 +77,15 @@ pub struct Origin {
     pub repo: String,
     pub revision: String,
     pub quant: String,
+}
+
+// What removing a model did
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedModel {
+    // False for registered files, which are only forgotten
+    pub file_deleted: bool,
+    pub freed_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -222,21 +243,55 @@ impl ModelLibrary {
             .ok_or_else(|| LibraryError::NotFound(path.display().to_string()))
     }
 
-    // Only forgets registered paths; files are never deleted. Returns whether one was removed
-    pub fn remove(&self, id: &str) -> Result<bool, LibraryError> {
+    // Forgets a registered file without touching it, or deletes a model the app downloaded.
+    // Files the user put in the models folder are neither, so they are left alone
+    pub fn remove(&self, id: &str) -> Result<RemovedModel, LibraryError> {
         let _writing = self
             .writing
             .lock()
             .map_err(|e| io::Error::other(e.to_string()))?;
+        let entry = self
+            .find(id)
+            .ok_or_else(|| LibraryError::NotFound(id.to_owned()))?;
         let mut registry = self.load();
-        let before = registry.external.len();
-        registry.external.retain(|e| e.id != id);
-        let removed = registry.external.len() != before;
-        if removed {
+        if entry.source == ModelSource::External {
+            registry.external.retain(|e| e.id != id);
             self.save(&registry)?;
+            return Ok(RemovedModel {
+                file_deleted: false,
+                freed_bytes: 0,
+            });
         }
-        Ok(removed)
+        if entry.origin.is_none() {
+            return Err(LibraryError::NotDownloaded(id.to_owned()));
+        }
+        let freed_bytes = delete_files(&entry.path)?;
+        registry.downloaded.retain(|d| d.path != entry.path);
+        self.save(&registry)?;
+        // The repo's folder, which stays when it holds anything else
+        if let Some(folder) = entry.path.parent().filter(|p| *p != self.dir) {
+            let _ = fs::remove_dir(folder);
+        }
+        Ok(RemovedModel {
+            file_deleted: true,
+            freed_bytes,
+        })
     }
+}
+
+// Deletes every part of a model. The first one goes last, so a failure leaves it listed
+fn delete_files(first: &Path) -> io::Result<u64> {
+    let parts = split_paths(first).unwrap_or_else(|| vec![first.to_path_buf()]);
+    let mut freed = 0;
+    for part in parts.iter().rev() {
+        let size = fs::metadata(part).map_or(0, |m| m.len());
+        match fs::remove_file(part) {
+            Ok(()) => freed += size,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(freed)
 }
 
 fn entry(id: String, path: PathBuf, source: ModelSource) -> ModelEntry {
@@ -414,8 +469,9 @@ mod tests {
         );
         assert!(library.find("tiny-2-2").is_some());
 
-        assert!(library.remove("tiny-2").expect("remove"));
-        assert!(!library.remove("tiny-2").expect("remove again"));
+        let removed = library.remove("tiny-2").expect("remove");
+        assert!(!removed.file_deleted);
+        assert_eq!(removed.freed_bytes, 0);
         assert!(elsewhere.join("tiny.gguf").exists());
         fs::remove_dir_all(data).expect("clean");
         fs::remove_dir_all(elsewhere).expect("clean");
@@ -446,6 +502,54 @@ mod tests {
         assert_eq!(entry.size_bytes, Some(5));
         assert_eq!(entry.origin, Some(origin));
         assert_eq!(library.list().len(), 1);
+        fs::remove_dir_all(data).expect("clean");
+    }
+    #[test]
+    fn deletes_only_what_the_app_downloaded() {
+        let data = temp_dir("delete");
+        let library = ModelLibrary::new(&data);
+        let repo = library.dir().join("Qwen--Big-GGUF");
+        fs::create_dir_all(&repo).expect("dir");
+        let parts = [1, 2].map(|i| repo.join(format!("Big-Q4_K_M-0000{i}-of-00002.gguf")));
+        for part in &parts {
+            fs::write(part, b"abc").expect("write");
+        }
+        fs::write(repo.join("Big-Q8_0.gguf"), b"copied by hand").expect("write");
+        let origin = |quant: &str| Origin {
+            repo: "Qwen/Big-GGUF".into(),
+            revision: "abc".into(),
+            quant: quant.into(),
+        };
+        library
+            .record_download(&parts[0], origin("Q4_K_M"))
+            .expect("record");
+
+        assert!(matches!(
+            library.remove("big-q8_0"),
+            Err(LibraryError::NotDownloaded(_))
+        ));
+        assert!(matches!(
+            library.remove("missing"),
+            Err(LibraryError::NotFound(_))
+        ));
+        assert_eq!(
+            library.remove("big-q4_k_m").expect("remove"),
+            RemovedModel {
+                file_deleted: true,
+                freed_bytes: 6
+            }
+        );
+        assert!(parts.iter().all(|part| !part.exists()));
+        assert!(repo.join("Big-Q8_0.gguf").exists());
+        assert!(library.load().downloaded.is_empty());
+
+        // The last model of a repo takes its empty folder with it
+        library
+            .record_download(&repo.join("Big-Q8_0.gguf"), origin("Q8_0"))
+            .expect("record");
+        library.remove("big-q8_0").expect("remove");
+        assert!(!repo.exists());
+        assert!(library.dir().exists());
         fs::remove_dir_all(data).expect("clean");
     }
 }

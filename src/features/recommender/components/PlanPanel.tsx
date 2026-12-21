@@ -48,7 +48,7 @@ export function PlanPanel({ model, recommendation, onRunStarted }: PlanPanelProp
           <h2 className="font-heading text-[22px] leading-7 font-semibold tracking-tight break-words">
             {model.name ?? t("models.unknown")}
           </h2>
-          <p className="font-mono text-xs text-muted">{details.join(" · ")}</p>
+          <p className="tabular-nums text-xs text-muted">{details.join(" · ")}</p>
           <p className="truncate font-mono text-xs text-muted" title={model.filePath}>
             {model.filePath}
           </p>
@@ -146,7 +146,6 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
           <StatTile
             label={t("recommendation.deviceMode")}
             value={t(`recommendation.devices.${plan.deviceMode}`)}
-            text
           />
           <StatTile
             label={t("recommendation.tiles.gpuLayers")}
@@ -162,7 +161,6 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
                 ? undefined
                 : ` (${t(plan.threadsMeasured ? "benchmark.threads.measured" : "benchmark.threads.estimated")})`
             }
-            text={plan.threads === null}
           />
         </dl>
         <ThreadTuning

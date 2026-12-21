@@ -53,16 +53,11 @@ export function SessionPanel() {
           },
           ...(status.model
             ? [
-                { label: t("recommendation.contextSize"), value: <Mono>{number(status.model.contextSize)}</Mono> },
-                { label: t("recommendation.gpuLayers"), value: <Mono>{number(status.model.gpuLayers)}</Mono> },
+                { label: t("recommendation.contextSize"), value: number(status.model.contextSize) },
+                { label: t("recommendation.gpuLayers"), value: number(status.model.gpuLayers) },
                 {
                   label: t("recommendation.threads"),
-                  value:
-                    status.model.threads === null ? (
-                      t("chat.session.automatic")
-                    ) : (
-                      <Mono>{number(status.model.threads)}</Mono>
-                    ),
+                  value: status.model.threads === null ? t("chat.session.automatic") : number(status.model.threads),
                 },
               ]
             : []),
@@ -74,8 +69,4 @@ export function SessionPanel() {
       </div>
     </aside>
   );
-}
-
-function Mono({ children }: { children: string }) {
-  return <span className="font-mono">{children}</span>;
 }

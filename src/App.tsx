@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Sidebar } from "./components/Sidebar";
+import { TitleBar } from "./components/TitleBar";
+import { useSidebarCollapsed } from "./components/useSidebarCollapsed";
 import { BackendsProvider } from "./features/backends/BackendsProvider";
 import { BenchmarkProvider } from "./features/benchmark/BenchmarkProvider";
 import { ChatProvider } from "./features/chat/ChatProvider";
@@ -15,6 +17,7 @@ import type { PageId } from "./pages/types";
 
 function App() {
   const [activePage, setActivePage] = useState<PageId>("dashboard");
+  const { collapsed, toggle } = useSidebarCollapsed();
 
   return (
     <RuntimeProvider>
@@ -22,11 +25,20 @@ function App() {
         <BenchmarkProvider>
           <ChatProvider>
             <DownloadsProvider>
-              <div className="flex h-full bg-bg text-ui text-text">
-                <Sidebar activePage={activePage} onNavigate={setActivePage} footer={<RuntimeStatusCard />} />
-                <main className="flex min-w-0 flex-1 flex-col">
-                  <ActivePage page={activePage} onNavigate={setActivePage} />
-                </main>
+              <div className="flex h-full flex-col bg-bg text-ui text-text">
+                <TitleBar />
+                <div className="flex min-h-0 flex-1">
+                  <Sidebar
+                    activePage={activePage}
+                    onNavigate={setActivePage}
+                    collapsed={collapsed}
+                    onToggle={toggle}
+                    footer={<RuntimeStatusCard compact={collapsed} />}
+                  />
+                  <main className="flex min-w-0 flex-1 flex-col">
+                    <ActivePage page={activePage} onNavigate={setActivePage} />
+                  </main>
+                </div>
               </div>
             </DownloadsProvider>
           </ChatProvider>

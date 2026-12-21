@@ -14,7 +14,7 @@ export function PageHeader({ title, meta, children }: PageHeaderProps) {
         <h1 className="truncate font-heading text-lg font-semibold" title={title}>
           {title}
         </h1>
-        {meta && <span className="shrink-0 font-mono text-label text-muted">{meta}</span>}
+        {meta && <span className="shrink-0 tabular-nums text-label text-muted">{meta}</span>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-3">{children}</div>}
     </header>

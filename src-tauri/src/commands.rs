@@ -1,21 +1,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::backends::{BackendError, Catalog, Registry};
 use adaptive_runtime_core::benchmark::{
-    BackendComparison, BenchmarkError, DiskBenchmark, ThreadBenchmark,
+    BackendComparison, BenchmarkError, DiskBenchmark, SavedComparison, ThreadBenchmark,
 };
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{
     DownloadProgress, HfError, PartialDownload, QuantPriority, RepoPlans, RepoSummary,
 };
-use adaptive_runtime_core::library::{LibraryError, ModelEntry};
+use adaptive_runtime_core::library::{LibraryError, ModelEntry, RemovedModel};
 use adaptive_runtime_core::model::{self, ModelAnalysis, ModelError};
 use adaptive_runtime_core::recommender::{Plan, RecommendError};
 use adaptive_runtime_core::runtime::{
     BackendInfo, ChatEvent, ChatMessage, LogLine, RuntimeError, RuntimeStatus,
 };
+use adaptive_runtime_core::{Engine, ModelOverview};
 use adaptive_runtime_server::LocalApiSettings;
 use serde::Serialize;
 use tauri::State;
@@ -223,8 +223,25 @@ pub fn list_models(engine: State<'_, Arc<Engine>>) -> Vec<ModelEntry> {
 }
 
 #[tauri::command]
-pub fn remove_model(engine: State<'_, Arc<Engine>>, id: String) -> Result<bool, LibraryError> {
-    engine.remove_model(&id)
+pub async fn remove_model(
+    engine: State<'_, Arc<Engine>>,
+    id: String,
+) -> Result<RemovedModel, LibraryError> {
+    engine.remove_model(&id).await
+}
+
+#[tauri::command]
+pub async fn get_model_overviews(
+    engine: State<'_, Arc<Engine>>,
+) -> Result<Vec<ModelOverview>, RecommendError> {
+    engine.model_overviews().await
+}
+
+#[tauri::command]
+pub async fn get_backend_comparisons(
+    engine: State<'_, Arc<Engine>>,
+) -> Result<Vec<SavedComparison>, BenchmarkError> {
+    engine.backend_comparisons().await
 }
 
 #[tauri::command]

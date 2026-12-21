@@ -88,7 +88,7 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <h2 className="font-heading text-[22px] leading-7 font-semibold tracking-tight break-all">{plans.id}</h2>
-          <p className="font-mono text-xs text-muted">{details.join(" · ")}</p>
+          <p className="tabular-nums text-xs text-muted">{details.join(" · ")}</p>
           <span className="flex flex-wrap gap-1.5">
             <Badge label={plans.license ?? t("hf.noLicense")} tone={plans.license ? "info" : "neutral"} />
             {plans.gated !== "open" && <Badge label={t(`hf.gate.${plans.gated}`)} tone="tight" />}

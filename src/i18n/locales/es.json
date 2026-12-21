@@ -1,7 +1,6 @@
 {
   "app": {
-    "brand": "Adaptive",
-    "product": "AI Runtime"
+    "name": "Adaptive AI Runtime"
   },
   "nav": {
     "label": "Navegación principal",
@@ -9,7 +8,9 @@
     "models": "Modelos",
     "chat": "Chat",
     "hardware": "Hardware",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "collapse": "Contraer la barra lateral ({{shortcut}})",
+    "expand": "Expandir la barra lateral ({{shortcut}})"
   },
   "pages": {
     "dashboard": {
@@ -42,6 +43,25 @@
       "label": "Ruta personalizada de llama-server",
       "clearCustomPath": "Dejar de usar la ruta personalizada",
       "activeSource": "Origen activo: {{source}}"
+    },
+    "sections": {
+      "label": "Secciones de ajustes",
+      "general": "General",
+      "backends": "Backends",
+      "localApi": "API local",
+      "huggingFace": "Hugging Face",
+      "about": "Acerca de"
+    },
+    "about": {
+      "title": "Acerca de",
+      "description": "IA local que se adapta a tu hardware.",
+      "version": "Versión",
+      "license": "Licencia",
+      "licenseName": "MIT",
+      "repository": "Código fuente en GitHub",
+      "support": "Apoya el proyecto",
+      "supportHint": "La aplicación es gratuita y no tiene versión de pago. Contar cómo funciona en tu equipo también ayuda.",
+      "donateSoon": "Donaciones: próximamente"
     }
   },
   "languages": {
@@ -144,13 +164,11 @@
       "task": "El análisis se interrumpió.",
       "unknown": "No se pudo analizar el modelo."
     },
-    "current": "Modelo",
     "open": "Abrir modelo GGUF",
     "openAnother": "Abrir otro modelo",
     "layers_one": "{{count}} capa",
     "layers_other": "{{count}} capas",
     "contextMax": "{{value}} ctx máx.",
-    "quantizationInferred": "Cuantización deducida de los tipos de tensor",
     "tabs": {
       "label": "Vistas de modelos",
       "library": "Biblioteca",
@@ -159,10 +177,36 @@
     "library": "Biblioteca",
     "pick": "Elige un modelo de la biblioteca o abre un archivo .gguf.",
     "source": {
-      "library": "Carpeta de modelos",
-      "external": "Archivo registrado"
+      "library": "Añadido a mano",
+      "external": "Archivo registrado",
+      "downloaded": "Descargado"
     },
-    "missing": "Falta el archivo"
+    "missing": "Falta el archivo",
+    "notInLibrary": "Fuera de la biblioteca",
+    "planLoading": "Comprobando cómo se ejecutaría…",
+    "planUnavailable": "Sin plan disponible",
+    "delete": {
+      "deleteName": "Eliminar {{name}}",
+      "removeName": "Quitar {{name}} de la biblioteca",
+      "deleteTitle": "¿Eliminar {{name}}?",
+      "removeTitle": "¿Quitar {{name}} de la biblioteca?",
+      "deleteBody": "El archivo se elimina del disco y se liberan {{size}}. Para volver a usar el modelo tendrás que descargarlo otra vez.",
+      "removeBody": "El archivo no se elimina: se queda donde está y no se libera espacio.",
+      "confirm": "Eliminar y liberar {{size}}",
+      "remove": "Quitar de la biblioteca",
+      "loaded": "Este modelo está cargado. Detenlo primero.",
+      "notDownloaded": "Pusiste este archivo en la carpeta de modelos por tu cuenta, así que la aplicación no lo elimina.",
+      "errors": {
+        "notFound": "El modelo ya no está en la biblioteca.",
+        "notGguf": "Este archivo no es un modelo GGUF.",
+        "loaded": "Este modelo está cargado. Detenlo primero.",
+        "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero.",
+        "busy": "Hay una medición o una descarga en curso. Espera a que termine.",
+        "notDownloaded": "La aplicación solo elimina los modelos que descargó.",
+        "io": "No se pudo eliminar el archivo.",
+        "unknown": "Algo salió mal."
+      }
+    }
   },
   "recommendation": {
     "title": "Plan de ejecución",
@@ -356,7 +400,6 @@
     "otherVariants": "Otras variantes compatibles",
     "checksumAvailable": "SHA-256 disponible",
     "checksumMissing": "Sin suma de verificación publicada",
-    "needsVendorRuntime": "Puede necesitar controladores o bibliotecas del fabricante.",
     "installedTitle": "Backends instalados",
     "noneInstalled": "No hay backends gestionados instalados.",
     "buildVariant": "Compilación {{build}} · {{variant}}",
@@ -412,7 +455,16 @@
       "noManaged": "Todavía no hay un backend gestionado activo. Instala uno desde Ajustes para poder cambiar.",
       "useManaged": "Usar backend gestionado"
     },
-    "activeOverridden": "Seleccionado, sin usar"
+    "activeOverridden": "Seleccionado, sin usar",
+    "usingRecommended": "Usas el backend recomendado",
+    "updateTo": "Actualizar a la compilación {{build}}",
+    "vendorSoftware": {
+      "title": "Pueden necesitar software adicional",
+      "rocm": "Puede necesitar las bibliotecas ROCm de AMD, que esta aplicación no instala.",
+      "sycl": "Puede necesitar el entorno oneAPI de Intel, que esta aplicación no instala.",
+      "openvino": "Puede necesitar el entorno OpenVINO y los controladores de Intel, que esta aplicación no instala.",
+      "opencl": "Puede necesitar el controlador OpenCL del fabricante de la GPU, que esta aplicación no instala."
+    }
   },
   "benchmark": {
     "starting": "Iniciando…",
@@ -443,6 +495,12 @@
         "activeFaster": "{{active}} es más rápido en este equipo. Sigue usándolo.",
         "candidateFaster": "{{candidate}} es más rápido en este equipo.",
         "similar": "Ambos son casi igual de rápidos, así que no hace falta cambiar."
+      },
+      "measured": {
+        "faster": "Medido: {{percent}} más rápido que {{other}} en este equipo",
+        "slower": "Medido: {{percent}} más lento que {{other}} en este equipo",
+        "similar": "Medido: casi igual de rápido que {{other}} en este equipo",
+        "detail": "{{own}} frente a {{other}} tok/s · {{model}} · compilación {{build}} · {{date}}"
       }
     },
     "errors": {
@@ -662,5 +720,14 @@
         "context": "El archivo que permite el mayor contexto"
       }
     }
+  },
+  "common": {
+    "cancel": "Cancelar"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
   }
 }

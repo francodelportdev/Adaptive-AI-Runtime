@@ -1,7 +1,7 @@
+import { Play } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/Button";
-import { PlayIcon } from "../../../components/icons";
 import { useBenchmark } from "../../benchmark/BenchmarkProvider";
 import type { RuntimeErrorInfo } from "../errors";
 import { useRuntime } from "../RuntimeProvider";
@@ -50,7 +50,7 @@ export function RunPlanButton({ modelPath, contextSize, planReady, doesNotFit, o
         onClick={() => void run()}
         disabled={disabledReason !== null || !planReady || starting}
       >
-        <PlayIcon />
+        <Play aria-hidden="true" className="size-3 shrink-0 fill-current" />
         {starting ? t("runtime.run.starting") : t("runtime.run.button")}
       </Button>
       {disabledReason && <p className="text-xs text-muted">{disabledReason}</p>}

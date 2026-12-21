@@ -52,7 +52,7 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
             <tr key={quant.quant} aria-label={isRecommended ? t("hf.recommended") : undefined}>
               <th
                 scope="row"
-                className={`${cell} rounded-l-tile border-y border-l font-mono text-xs font-semibold ${
+                className={`${cell} rounded-l-tile border-y border-l tabular-nums text-xs font-semibold ${
                   isRecommended ? "border-accent" : "border-transparent"
                 }`}
               >
@@ -61,7 +61,7 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
                   {isRecommended && <Badge label={t("hf.recommended")} tone="accent" />}
                 </span>
               </th>
-              <td className={`${cell} border-y font-mono text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
+              <td className={`${cell} border-y tabular-nums text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
                 {formatBytes(quant.sizeBytes, locale)}
                 {quant.fileCount > 1 && (
                   <span className="block text-muted">{t("hf.parts", { count: quant.fileCount })}</span>
@@ -78,7 +78,7 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
                       tone={PLAN_STATUS_TONES[plan.status]}
                       label={t(`recommendation.status.${plan.status}`)}
                     />
-                    <span className="font-mono text-xs text-muted">
+                    <span className="tabular-nums text-xs text-muted">
                       {t("hf.context", { value: formatTokensShort(plan.contextSize, locale) })} ·{" "}
                       {t(`recommendation.devices.${plan.deviceMode}`)}
                     </span>
@@ -90,7 +90,7 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
                 )}
               </td>
               {showSpeed && (
-                <td className={`${cell} border-y font-mono text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
+                <td className={`${cell} border-y tabular-nums text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
                   {quant.estimatedTokensPerSecond === null
                     ? "—"
                     : t("hf.speed", { value: formatSpeed(quant.estimatedTokensPerSecond, locale) })}

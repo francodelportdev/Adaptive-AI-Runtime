@@ -1,9 +1,12 @@
 import { useEffect } from "react";
 import { BackendComparisonCard } from "../../benchmark/components/BackendComparisonCard";
-import { CurrentBackend } from "../../settings/CurrentBackend";
 import { useBackends } from "../BackendsProvider";
+import { BackendActivity } from "./BackendActivity";
+import { CurrentBackend } from "./CurrentBackend";
 import { CustomPathNotice } from "./CustomPathNotice";
+import { CustomServerSettings } from "./CustomServerSettings";
 import { InstalledBackends } from "./InstalledBackends";
+import { OtherVariants } from "./OtherVariants";
 import { RecommendedBackend } from "./RecommendedBackend";
 
 export function BackendsSettings() {
@@ -18,8 +21,11 @@ export function BackendsSettings() {
       <CurrentBackend />
       <CustomPathNotice />
       <RecommendedBackend />
+      <BackendActivity />
       <BackendComparisonCard />
       <InstalledBackends />
+      <OtherVariants />
+      <CustomServerSettings />
     </>
   );
 }

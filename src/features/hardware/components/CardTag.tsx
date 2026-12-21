@@ -1,3 +1,3 @@
 export function CardTag({ label }: { label: string }) {
-  return <span className="font-mono text-label text-muted">{label}</span>;
+  return <span className="tabular-nums text-label text-muted">{label}</span>;
 }

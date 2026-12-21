@@ -41,6 +41,12 @@ export interface BackendComparison {
   verdict: "activeFaster" | "candidateFaster" | "similar";
 }
 
+// The last result for each pair of variants on this machine
+export interface SavedComparison extends BackendComparison {
+  model: string;
+  measuredAtUnix: number;
+}
+
 export const BENCHMARK_ERROR_KINDS = [
   "modelLoaded",
   "busy",

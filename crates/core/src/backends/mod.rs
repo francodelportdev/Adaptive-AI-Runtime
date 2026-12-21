@@ -165,16 +165,18 @@ impl BackendsState {
         let (recommended, reason) = choice::choose(&variants, &hardware.gpus)
             .ok_or_else(|| BackendError::NoMatchingAsset("this machine".into()))?;
 
+        let mut compatible: Vec<&Variant> = variants
+            .iter()
+            .filter(|v| choice::is_compatible(&v.backend, &hardware.gpus))
+            .collect();
+        choice::sort_by_relevance(&mut compatible, &recommended.backend);
+
         Ok(Catalog {
             build,
             published_at: release.published_at.clone(),
             recommended: recommended.backend.to_string(),
             reason,
-            variants: variants
-                .iter()
-                .filter(|v| choice::is_compatible(&v.backend, &hardware.gpus))
-                .map(VariantInfo::from)
-                .collect(),
+            variants: compatible.into_iter().map(VariantInfo::from).collect(),
         })
     }
 

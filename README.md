@@ -27,7 +27,7 @@ Methods and every result: [docs/benchmarks.md](docs/benchmarks.md).
 - **Discover**: search Hugging Face and see a plan for every quantization of a model before downloading it. Downloads resume and are checked against their SHA-256.
 - **Honest speed estimates**: based on speeds measured on your computer, with a plain label: Interactive, Usable, Slow or Batch only. Without a measurement, no number is shown.
 - **Plans that explain themselves**: context size, threads and memory use, with the reason for each choice.
-- **Backend manager**: installs official llama.cpp builds, verifies them and compares their speed.
+- **Backend manager**: installs official llama.cpp builds, verifies them, compares their speed and remembers the results.
 - **Tiered placement**: splits mixture-of-experts models over VRAM, RAM and disk.
 - **Chat** with the model you loaded.
 - **Local API**, compatible with OpenAI clients.
@@ -59,7 +59,7 @@ The `.deb` and `.rpm` packages also install the `adaptive-runtime` command. The 
 
 ## Quick start
 
-1. Open **Settings** and install the recommended backend.
+1. Open **Settings → Backends** and install the recommended backend.
 2. Open **Models → Discover**, search for a model and pick a quantization. The recommended one is marked.
 3. When the download ends, open the model in your library and press **Measure**. From then on, plans include speed estimates based on your computer.
 4. Press **Run with this plan** and start chatting.

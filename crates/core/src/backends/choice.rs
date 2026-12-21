@@ -96,6 +96,24 @@ pub fn choose<'a>(
     }
 }
 
+// The recommended variant first, then the ones most likely to help on this hardware.
+// Those that may need extra vendor software go last
+pub fn sort_by_relevance(variants: &mut [&Variant], recommended: &Backend) {
+    variants.sort_by_key(|v| {
+        let (rank, version) = match &v.backend {
+            Backend::Metal => (0, None),
+            Backend::Cuda { major, minor } => (1, Some((*major, *minor))),
+            Backend::Vulkan => (2, None),
+            Backend::Cpu => (3, None),
+            Backend::Rocm(_) => (4, None),
+            Backend::Sycl(_) => (5, None),
+            Backend::Openvino(_) => (6, None),
+            Backend::Opencl(_) => (7, None),
+        };
+        (v.backend != *recommended, rank, std::cmp::Reverse(version))
+    });
+}
+
 // Display name of the variant that would enable a dedicated GPU, known without the release list
 pub fn suggested_gpu_variant(gpus: &[GpuInfo]) -> &'static str {
     let cuda = Backend::Cuda {
@@ -219,6 +237,32 @@ mod tests {
             ("cpu".into(), ChoiceReason::GpuBuildUnavailable)
         );
         assert!(choose(&[], &[]).is_none());
+    }
+
+    #[test]
+    fn vendor_specific_variants_go_last() {
+        let sorted = |gpus: &[GpuInfo]| -> Vec<String> {
+            let variants = linux();
+            let (recommended, _) = choose(&variants, gpus).expect("choice");
+            let mut compatible: Vec<&Variant> = variants
+                .iter()
+                .filter(|v| is_compatible(&v.backend, gpus))
+                .collect();
+            sort_by_relevance(&mut compatible, &recommended.backend);
+            compatible.iter().map(|v| v.backend.to_string()).collect()
+        };
+        assert_eq!(
+            sorted(&[gpu(GpuVendor::Intel, GpuMemoryType::Shared)]),
+            ["cpu", "vulkan", "sycl-fp16", "sycl-fp32", "openvino-2026.5"]
+        );
+        assert_eq!(
+            sorted(&[nvidia(Some(13), Some((8, 9)))]),
+            ["cuda-13.5", "cuda-12.8", "vulkan", "cpu"]
+        );
+        assert_eq!(
+            sorted(&[gpu(GpuVendor::Amd, GpuMemoryType::Dedicated)]),
+            ["vulkan", "cpu", "rocm-10.0"]
+        );
     }
 
     #[test]

@@ -51,7 +51,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
         )}
       </p>
       {message.status === "streaming" && (
-        <p className="font-mono text-label text-accent">{t("chat.generating")}</p>
+        <p className="tabular-nums text-label text-accent">{t("chat.generating")}</p>
       )}
       {message.status === "cancelled" && <p className="text-xs text-tight">{t("chat.cancelled")}</p>}
       {message.status === "error" && message.error && (
@@ -60,7 +60,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
         </p>
       )}
       {timings && (
-        <p className="flex flex-wrap gap-x-3.5 font-mono text-label text-muted">
+        <p className="flex flex-wrap gap-x-3.5 tabular-nums text-label text-muted">
           <span>{t("chat.timings.prompt", { value: number(timings.promptTokensPerSecond) })}</span>
           <span>{t("chat.timings.generation", { value: number(timings.generatedTokensPerSecond) })}</span>
           <span>{t("chat.timings.tokens", { value: number(timings.generatedTokens) })}</span>

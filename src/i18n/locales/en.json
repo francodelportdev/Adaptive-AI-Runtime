@@ -1,7 +1,6 @@
 {
   "app": {
-    "brand": "Adaptive",
-    "product": "AI Runtime"
+    "name": "Adaptive AI Runtime"
   },
   "nav": {
     "label": "Main navigation",
@@ -9,7 +8,9 @@
     "models": "Models",
     "chat": "Chat",
     "hardware": "Hardware",
-    "settings": "Settings"
+    "settings": "Settings",
+    "collapse": "Collapse sidebar ({{shortcut}})",
+    "expand": "Expand sidebar ({{shortcut}})"
   },
   "pages": {
     "dashboard": {
@@ -42,6 +43,25 @@
       "label": "Custom llama-server path",
       "clearCustomPath": "Stop using custom path",
       "activeSource": "Active source: {{source}}"
+    },
+    "sections": {
+      "label": "Settings sections",
+      "general": "General",
+      "backends": "Backends",
+      "localApi": "Local API",
+      "huggingFace": "Hugging Face",
+      "about": "About"
+    },
+    "about": {
+      "title": "About",
+      "description": "Local AI that adapts to your hardware.",
+      "version": "Version",
+      "license": "License",
+      "licenseName": "MIT",
+      "repository": "Source code on GitHub",
+      "support": "Support the project",
+      "supportHint": "The app is free and has no paid version. Reporting how it runs on your hardware also helps.",
+      "donateSoon": "Donations: coming soon"
     }
   },
   "languages": {
@@ -144,13 +164,11 @@
       "task": "The analysis was interrupted.",
       "unknown": "The model could not be analyzed."
     },
-    "current": "Model",
     "open": "Open GGUF model",
     "openAnother": "Open another model",
     "layers_one": "{{count}} layer",
     "layers_other": "{{count}} layers",
     "contextMax": "{{value}} ctx max",
-    "quantizationInferred": "Quantization inferred from tensor types",
     "tabs": {
       "label": "Model views",
       "library": "Library",
@@ -159,10 +177,36 @@
     "library": "Library",
     "pick": "Pick a model from the library, or open a .gguf file.",
     "source": {
-      "library": "Models folder",
-      "external": "Registered file"
+      "library": "Added by hand",
+      "external": "Registered file",
+      "downloaded": "Downloaded"
     },
-    "missing": "File missing"
+    "missing": "File missing",
+    "notInLibrary": "Not in the library",
+    "planLoading": "Checking how it would run…",
+    "planUnavailable": "No plan available",
+    "delete": {
+      "deleteName": "Delete {{name}}",
+      "removeName": "Remove {{name}} from the library",
+      "deleteTitle": "Delete {{name}}?",
+      "removeTitle": "Remove {{name}} from the library?",
+      "deleteBody": "The file is deleted from your disk and {{size}} are freed. To use the model again, you will have to download it again.",
+      "removeBody": "The file is not deleted: it stays where it is, and no space is freed.",
+      "confirm": "Delete and free {{size}}",
+      "remove": "Remove from library",
+      "loaded": "This model is loaded. Stop it first.",
+      "notDownloaded": "You put this file in the models folder yourself, so the app does not delete it.",
+      "errors": {
+        "notFound": "The model is no longer in the library.",
+        "notGguf": "This file is not a GGUF model.",
+        "loaded": "This model is loaded. Stop it first.",
+        "locked": "Another process, such as the command line server, is managing models. Stop it first.",
+        "busy": "A benchmark or a download is in progress. Wait for it to finish.",
+        "notDownloaded": "The app only deletes models it downloaded.",
+        "io": "The file could not be deleted.",
+        "unknown": "Something went wrong."
+      }
+    }
   },
   "recommendation": {
     "title": "Run plan",
@@ -356,7 +400,6 @@
     "otherVariants": "Other compatible variants",
     "checksumAvailable": "SHA-256 available",
     "checksumMissing": "No checksum published",
-    "needsVendorRuntime": "May need vendor drivers or libraries.",
     "installedTitle": "Installed backends",
     "noneInstalled": "No managed backends installed.",
     "buildVariant": "Build {{build}} · {{variant}}",
@@ -412,7 +455,16 @@
       "noManaged": "No managed backend is active yet. Install one from Settings to switch to it.",
       "useManaged": "Use managed backend"
     },
-    "activeOverridden": "Selected, not in use"
+    "activeOverridden": "Selected, not in use",
+    "usingRecommended": "You're using the recommended backend",
+    "updateTo": "Update to build {{build}}",
+    "vendorSoftware": {
+      "title": "May need extra software",
+      "rocm": "May need AMD's ROCm libraries, which this app does not install.",
+      "sycl": "May need Intel's oneAPI runtime, which this app does not install.",
+      "openvino": "May need Intel's OpenVINO runtime and drivers, which this app does not install.",
+      "opencl": "May need the GPU vendor's OpenCL driver, which this app does not install."
+    }
   },
   "benchmark": {
     "starting": "Starting…",
@@ -443,6 +495,12 @@
         "activeFaster": "{{active}} is faster on this computer. Keep using it.",
         "candidateFaster": "{{candidate}} is faster on this computer.",
         "similar": "Both are about equally fast, so there is no need to switch."
+      },
+      "measured": {
+        "faster": "Measured: {{percent}} faster than {{other}} on this machine",
+        "slower": "Measured: {{percent}} slower than {{other}} on this machine",
+        "similar": "Measured: about as fast as {{other}} on this machine",
+        "detail": "{{own}} vs {{other}} tok/s · {{model}} · build {{build}} · {{date}}"
       }
     },
     "errors": {
@@ -662,5 +720,14 @@
         "context": "The file that allows the largest context"
       }
     }
+  },
+  "common": {
+    "cancel": "Cancel"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
   }
 }

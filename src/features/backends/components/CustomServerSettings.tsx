@@ -1,13 +1,13 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "../../components/Alert";
-import { Button } from "../../components/Button";
-import { Card } from "../../components/Card";
-import type { RuntimeErrorInfo } from "../runtime/errors";
-import { useRuntime } from "../runtime/RuntimeProvider";
+import { Alert } from "../../../components/Alert";
+import { Button } from "../../../components/Button";
+import { Card } from "../../../components/Card";
+import type { RuntimeErrorInfo } from "../../runtime/errors";
+import { useRuntime } from "../../runtime/RuntimeProvider";
 
-export function LlamaServerSettings() {
+export function CustomServerSettings() {
   const { t } = useTranslation();
   const { customPath, setBackendPath, refreshBackend } = useRuntime();
   const [saving, setSaving] = useState(false);

@@ -67,10 +67,23 @@ struct CachedProfile {
     size: u64,
     modified: Option<SystemTime>,
     profile: Arc<ModelProfile>,
+    summary: ModelSummary,
+}
+
+// How a model describes itself in its header
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSummary {
+    pub name: Option<String>,
+    pub quantization: Option<String>,
 }
 
 impl ProfileCache {
     pub(crate) fn get_or_load(&self, path: &Path) -> Result<Arc<ModelProfile>, RecommendError> {
+        self.load(path).map(|(profile, _)| profile)
+    }
+
+    fn load(&self, path: &Path) -> Result<(Arc<ModelProfile>, ModelSummary), RecommendError> {
         let metadata = std::fs::metadata(path).map_err(ModelError::from)?;
         let size = metadata.len();
         let modified = metadata.modified().ok();
@@ -80,10 +93,15 @@ impl ProfileCache {
             && entry.size == size
             && entry.modified == modified
         {
-            return Ok(Arc::clone(&entry.profile));
+            return Ok((Arc::clone(&entry.profile), entry.summary.clone()));
         }
 
-        let profile = Arc::new(ModelProfile::from_parsed(&model::load(path)?)?);
+        let parsed = model::load(path)?;
+        let profile = Arc::new(ModelProfile::from_parsed(&parsed)?);
+        let summary = ModelSummary {
+            name: parsed.info.name,
+            quantization: parsed.info.quantization.map(|q| q.name),
+        };
         if let Ok(mut cache) = self.0.lock() {
             cache.insert(
                 path.to_path_buf(),
@@ -91,10 +109,11 @@ impl ProfileCache {
                     size,
                     modified,
                     profile: Arc::clone(&profile),
+                    summary: summary.clone(),
                 },
             );
         }
-        Ok(profile)
+        Ok((profile, summary))
     }
 }
 
@@ -119,17 +138,43 @@ pub fn build_plan(
     let profile = cache.get_or_load(path)?;
     // Hardware is re-read every time because free RAM and VRAM change
     let hardware = HardwareInfo::collect();
+    plan_profile(&profile, &hardware, tuning, disks, path, context, backend)
+}
+
+// The recommended plan plus how the model describes itself, for hardware that was already read
+pub fn plan_with_summary(
+    cache: &ProfileCache,
+    hardware: &HardwareInfo,
+    tuning: &TuningStore,
+    disks: &DiskStore,
+    path: &Path,
+    backend: PlanBackend,
+) -> Result<(Plan, ModelSummary), RecommendError> {
+    let (profile, summary) = cache.load(path)?;
+    let plan = plan_profile(&profile, hardware, tuning, disks, path, None, backend)?;
+    Ok((plan, summary))
+}
+
+fn plan_profile(
+    profile: &ModelProfile,
+    hardware: &HardwareInfo,
+    tuning: &TuningStore,
+    disks: &DiskStore,
+    path: &Path,
+    context: Option<u64>,
+    backend: PlanBackend,
+) -> Result<Plan, RecommendError> {
     let key = backend.key.clone();
-    let mut budget = current_budget(&hardware, backend, tuning, disks, path)?;
-    budget.measured_threads = tuning_key(&hardware, key, path)
+    let mut budget = current_budget(hardware, backend, tuning, disks, path)?;
+    budget.measured_threads = tuning_key(hardware, key, path)
         .and_then(|key| tuning.best(&key))
         .map(|best| MeasuredThreads {
             threads: best.threads,
             tokens_per_second: best.generation_tokens_per_second,
         });
     Ok(match context {
-        Some(context) => plan_for_context(&profile, &budget, context),
-        None => recommend(&profile, &budget),
+        Some(context) => plan_for_context(profile, &budget, context),
+        None => recommend(profile, &budget),
     })
 }
 
