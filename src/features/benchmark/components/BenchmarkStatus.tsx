@@ -2,10 +2,10 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "../../../components/Alert";
 import { Button } from "../../../components/Button";
 import { UsageBar } from "../../../components/UsageBar";
-import { useBenchmark } from "../BenchmarkProvider";
+import { type BenchmarkTask, useBenchmark } from "../BenchmarkProvider";
 
 // Progress of a running benchmark, or why the last one of this kind failed
-export function BenchmarkStatus({ task }: { task: "threads" | "backends" }) {
+export function BenchmarkStatus({ task }: { task: BenchmarkTask }) {
   const { t } = useTranslation();
   const { running, progress, failure, cancel } = useBenchmark();
 

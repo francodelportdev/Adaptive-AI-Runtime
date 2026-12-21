@@ -54,6 +54,7 @@ pub fn run() {
             commands::set_active_backend,
             commands::uninstall_backend,
             commands::benchmark_threads,
+            commands::benchmark_disk,
             commands::compare_backend,
             commands::cancel_benchmark,
             commands::get_backend,

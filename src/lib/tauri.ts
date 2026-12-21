@@ -1,6 +1,6 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
 import type { BackendCatalog, BackendRegistry } from "../features/backends/types";
-import type { BackendComparison, ThreadBenchmark } from "../features/benchmark/types";
+import type { BackendComparison, DiskBenchmark, ThreadBenchmark } from "../features/benchmark/types";
 import type { LocalApiSettings, LocalApiStatus } from "../features/localApi/types";
 import type { HardwareInfo } from "../features/hardware/types";
 import type {
@@ -33,6 +33,7 @@ export interface Commands {
   set_active_backend: { args: { id: string }; result: BackendRegistry };
   uninstall_backend: { args: { id: string }; result: BackendRegistry };
   benchmark_threads: { args: { modelPath: string }; result: ThreadBenchmark };
+  benchmark_disk: { args: { filePath: string }; result: DiskBenchmark };
   compare_backend: { args: { id: string; modelPath: string }; result: BackendComparison };
   cancel_benchmark: { args: undefined; result: null };
   get_local_api: { args: undefined; result: LocalApiStatus };
