@@ -42,7 +42,7 @@ export function ModelsPage({ onOpenChat, initialTab = "library", initialRepo }: 
   return (
     <>
       <PageHeader title={t("nav.models")} />
-      <PageBody>
+      <PageBody scroll={tab === "library"}>
         <div role="tablist" aria-label={t("models.tabs.label")} className="flex gap-1 border-b border-border">
           {TABS.map((id) => (
             <button
@@ -65,7 +65,7 @@ export function ModelsPage({ onOpenChat, initialTab = "library", initialRepo }: 
           role="tabpanel"
           id={`${tabsId}-${tab}-panel`}
           aria-labelledby={`${tabsId}-${tab}`}
-          className="flex flex-1 flex-col gap-4"
+          className="flex min-h-0 flex-1 flex-col gap-4"
         >
           {tab === "library" ? (
             <LibraryTab library={library} analysis={analysis} onOpenChat={onOpenChat} />
@@ -88,9 +88,10 @@ interface DiscoverTabProps {
 function DiscoverTab({ repo, onSelect, library, onShowLibrary }: DiscoverTabProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-1 gap-6">
+    <div className="flex min-h-0 flex-1 gap-6">
       <SearchPanel selected={repo} onSelect={onSelect} />
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+      {/* Scrolls on its own, so the details stay in view while the list moves */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
         <DownloadsPanel onShowLibrary={onShowLibrary} />
         <section
           aria-label={t("hf.detail")}

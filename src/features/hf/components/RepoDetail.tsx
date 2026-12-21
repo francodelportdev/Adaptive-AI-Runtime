@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "../../../components/Alert";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
-import { formatParameterCount } from "../../../lib/format";
+import { formatParameterCount, formatTokensShort } from "../../../lib/format";
 import { openHuggingFace } from "../../../lib/openLink";
 import { getErrorMessage, invokeCommand } from "../../../lib/tauri";
 import type { ModelEntry } from "../../models/types";
@@ -98,14 +98,21 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
       </div>
 
       {plans.accessError && <HfErrorAlert error={plans.accessError} />}
+      {plans.incompatible && (
+        <Alert message={t("hf.incompatible.title")} detail={t("hf.incompatible.detail")} />
+      )}
       {priorityError !== null && <Alert message={t("hf.priority.saveFailed")} detail={priorityError} />}
-      {!plans.accessError && plans.quants.length > 0 && (
+      {!plans.accessError && !plans.incompatible && plans.quants.length > 0 && (
         <div className="flex flex-col gap-3">
           <PrioritySelector value={priority} onChange={choosePriority} />
           {recommendation ? (
             <RecommendationText recommendation={recommendation} />
           ) : (
-            <p className="text-text-soft">{t("hf.nothingFits")}</p>
+            <p className="text-text-soft">
+              {plans.smallContextOnly !== null
+                ? t("hf.smallContextOnly", { tokens: formatTokensShort(plans.smallContextOnly, locale) })
+                : t("hf.nothingFits")}
+            </p>
           )}
           <p className="text-xs text-muted">
             {plans.bandwidth

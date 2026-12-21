@@ -43,6 +43,9 @@ export interface QuickPlan {
   sizeBytes: number | null;
   plan: Plan | null;
   error: HfError | null;
+  // Runs from memory with a context worth using
+  fits: boolean;
+  incompatible: boolean;
 }
 
 export interface CuratedPick {
@@ -70,6 +73,10 @@ export const HF_ERROR_KINDS = [
   "network",
   "invalidResponse",
   "headerTooLarge",
+  "notGguf",
+  "unsupportedVersion",
+  "unsupportedQuantization",
+  "corrupt",
   "quantNotFound",
   "diskSpace",
   "checksumMismatch",
@@ -123,6 +130,10 @@ export interface RepoPlans {
   recommended: string | null;
   bandwidth: MeasuredBandwidth | null;
   accessError: HfError | null;
+  // The largest context any quant fits with, when all stay below the useful minimum
+  smallContextOnly: number | null;
+  // Every file failed in a way llama.cpp cannot load
+  incompatible: boolean;
 }
 
 export const QUANT_PRIORITIES = ["speed", "balanced", "quality", "context"] as const;

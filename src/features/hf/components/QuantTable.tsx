@@ -85,7 +85,9 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
                   </span>
                 ) : (
                   <span className="text-xs text-muted" title={quant.error?.message ?? undefined}>
-                    {t(quant.error ? "hf.planFailed" : "hf.planUnavailable")}
+                    {quant.error
+                      ? t(`hf.fit.reasons.${quant.error.kind}`, t("hf.planFailed"))
+                      : t("hf.planUnavailable")}
                   </span>
                 )}
               </td>

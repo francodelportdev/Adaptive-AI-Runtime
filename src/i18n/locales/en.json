@@ -734,7 +734,7 @@
       "http": "Hugging Face returned an error.",
       "network": "Could not reach Hugging Face. Check the connection and try again.",
       "invalidResponse": "Hugging Face sent an unexpected answer.",
-      "headerTooLarge": "The model's header is too large to analyze.",
+      "headerTooLarge": "The model's header is larger than the 96 MB this app reads to plan it.",
       "quantNotFound": "That quantization is no longer in the repo.",
       "diskSpace": "Not enough free disk space for this download.",
       "checksumMismatch": "The downloaded file does not match its published checksum and was deleted. Try again.",
@@ -746,7 +746,11 @@
       "keyring": "The system keyring could not be read.",
       "settings": "The settings could not be read.",
       "io": "The file could not be written.",
-      "unknown": "Something went wrong."
+      "unknown": "Something went wrong.",
+      "notGguf": "This file is not a GGUF model.",
+      "unsupportedVersion": "This file uses a GGUF version this app cannot read; it may need a different engine.",
+      "unsupportedQuantization": "This file uses a quantization llama.cpp no longer loads; it may need a different engine.",
+      "corrupt": "The file's header is damaged or incomplete."
     },
     "reason": {
       "fastest": "Recommended: {{quant}} ({{status}}), the fastest file that runs here.",
@@ -792,7 +796,25 @@
       "unknown": "Fit unknown",
       "noQuant": "No GGUF model",
       "status": "{{quant}}: {{status}}",
-      "speed": "~{{speed}} tok/s"
+      "speed": "~{{speed}} tok/s",
+      "incompatible": "Not compatible with llama.cpp",
+      "smallContext": "Only {{tokens}} context",
+      "reasons": {
+        "notGguf": "Not a GGUF file",
+        "unsupportedVersion": "Unsupported GGUF version",
+        "unsupportedQuantization": "Quantization llama.cpp dropped",
+        "corrupt": "Damaged header",
+        "headerTooLarge": "Header too large to read",
+        "network": "Network error",
+        "rateLimited": "Hugging Face is limiting requests",
+        "gated": "Gated",
+        "notFound": "Not found",
+        "invalidToken": "Token rejected",
+        "http": "Hugging Face error",
+        "invalidResponse": "Unexpected answer",
+        "model": "Header unreadable",
+        "plan": "Cannot be planned"
+      }
     },
     "use": {
       "chat": "General chat",
@@ -833,8 +855,15 @@
         "downloads": "Downloads",
         "likes": "Likes",
         "lastModified": "Recently updated"
-      }
-    }
+      },
+      "active_one": "{{count}} active",
+      "active_other": "{{count}} active"
+    },
+    "incompatible": {
+      "title": "Not compatible with llama.cpp",
+      "detail": "None of this repo's files can be loaded: they are not GGUF, use an unsupported GGUF version, or a quantization llama.cpp no longer supports. They may need a different engine."
+    },
+    "smallContextOnly": "Only fits with a {{tokens}} context, too small for most uses. Close other apps or pick a smaller model."
   },
   "common": {
     "cancel": "Cancel"
