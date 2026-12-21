@@ -1,0 +1,18 @@
+[
+  { "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF", "use": "chat", "parameters": 4022468096, "moe": false },
+  { "repo": "ggml-org/gemma-3-4b-it-GGUF", "use": "chat", "parameters": 3880099328, "moe": false },
+  { "repo": "Qwen/Qwen3-8B-GGUF", "use": "chat", "parameters": 8190735360, "moe": false },
+  { "repo": "Qwen/Qwen3-14B-GGUF", "use": "chat", "parameters": 14768307200, "moe": false },
+  { "repo": "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "use": "chat", "parameters": 30532122624, "moe": true },
+  { "repo": "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF", "use": "coding", "parameters": 1777088000, "moe": false },
+  { "repo": "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF", "use": "coding", "parameters": 7615616512, "moe": false },
+  { "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF", "use": "coding", "parameters": 30532122624, "moe": true },
+  { "repo": "unsloth/Qwen3-4B-Thinking-2507-GGUF", "use": "reasoning", "parameters": 4022468096, "moe": false },
+  { "repo": "unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF", "use": "reasoning", "parameters": 8190735360, "moe": false },
+  { "repo": "ggml-org/gpt-oss-20b-GGUF", "use": "reasoning", "parameters": 20914757184, "moe": true },
+  { "repo": "unsloth/Qwen3-30B-A3B-Thinking-2507-GGUF", "use": "reasoning", "parameters": 30532122624, "moe": true },
+  { "repo": "ggml-org/gemma-3-1b-it-GGUF", "use": "lightweight", "parameters": 999885952, "moe": false },
+  { "repo": "unsloth/Qwen3-1.7B-GGUF", "use": "lightweight", "parameters": 1720574976, "moe": false },
+  { "repo": "ggml-org/SmolLM3-3B-GGUF", "use": "lightweight", "parameters": 3075098624, "moe": false },
+  { "repo": "unsloth/Phi-4-mini-instruct-GGUF", "use": "lightweight", "parameters": 3836021856, "moe": false }
+]

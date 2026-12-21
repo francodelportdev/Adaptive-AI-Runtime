@@ -11,7 +11,7 @@ mod paths;
 pub mod recommender;
 pub mod runtime;
 
-pub use engine::{Engine, ModelOverview};
+pub use engine::{Engine, MachineSummary, ModelOverview};
 pub use events::{Event, EventHandler};
 pub use migration::migrate_old_identifier;
 pub use paths::{APP_IDENTIFIER, AppPaths};

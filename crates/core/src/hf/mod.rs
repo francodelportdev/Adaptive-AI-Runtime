@@ -1,5 +1,6 @@
 mod analysis;
 mod client;
+mod curated;
 mod download;
 mod error;
 mod plans;
@@ -9,7 +10,13 @@ mod range;
 mod test_server;
 
 pub use analysis::{AnalysisCache, RemoteModel, analyze_remote};
-pub use client::{Gate, HF_URL, HfClient, RepoFile, RepoInfo, RepoSummary};
+pub use client::{
+    Gate, HF_URL, HfClient, RepoFile, RepoInfo, RepoSummary, SearchFilters, SearchSort,
+};
+pub use curated::{
+    CuratedModel, CuratedPick, QuickPlan, UseCase, curated, is_moe, pick_for_machine,
+    representative_quant,
+};
 pub use download::{
     DISK_RESERVE, DownloadPhase, DownloadPlan, DownloadProgress, PartialDownload, discard,
     download, download_id, list_partials, partial_plan, repo_dir_name,
