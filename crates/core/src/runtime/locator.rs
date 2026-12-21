@@ -2,13 +2,14 @@ use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tokio::process::Command;
 
 use super::error::RuntimeError;
+use super::placement::Flags;
 use super::spawn::{BUSY_DELAY, BUSY_RETRIES, is_busy};
 
 // Generous because antivirus scans and slow disks delay the first run
@@ -70,29 +71,58 @@ pub fn unmanaged_path(configured: Option<PathBuf>) -> Option<PathBuf> {
     configured.or_else(find_in_path)
 }
 
-// Remembers which servers found a device, since every slider step needs a new plan
+// What running a server told about it, asked once per version of the file, since every slider
+// step needs a new plan
+struct ProbeCache<T>(Mutex<HashMap<(PathBuf, Option<SystemTime>), T>>);
+
+impl<T> Default for ProbeCache<T> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+impl<T: Clone> ProbeCache<T> {
+    async fn get_or_probe(&self, path: &Path, probe: impl Future<Output = T>) -> T {
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let key = (path.to_path_buf(), modified);
+        let known = self.0.lock().ok().and_then(|c| c.get(&key).cloned());
+        if let Some(known) = known {
+            return known;
+        }
+        let found = probe.await;
+        if let Ok(mut cache) = self.0.lock() {
+            cache.insert(key, found.clone());
+        }
+        found
+    }
+}
+
 #[derive(Default)]
-pub struct DeviceCache(Mutex<HashMap<(PathBuf, Option<SystemTime>), bool>>);
+pub struct DeviceCache(ProbeCache<bool>);
 
 impl DeviceCache {
     // Builds that cannot list devices are assumed to have one
     pub async fn has_devices(&self, path: &Path) -> bool {
-        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-        let key = (path.to_path_buf(), modified);
-        if let Some(known) = self
-            .0
-            .lock()
-            .ok()
-            .and_then(|cache| cache.get(&key).copied())
-        {
-            return known;
-        }
-        let found = list_devices(path).await.is_none_or(|d| !d.is_empty());
-        if let Ok(mut cache) = self.0.lock() {
-            cache.insert(key, found);
-        }
-        found
+        let probe = async { list_devices(path).await.is_none_or(|d| !d.is_empty()) };
+        self.0.get_or_probe(path, probe).await
     }
+}
+
+#[derive(Default)]
+pub struct FlagCache(ProbeCache<Arc<Flags>>);
+
+impl FlagCache {
+    pub async fn get(&self, path: &Path) -> Arc<Flags> {
+        let probe = async { Arc::new(probe_flags(path).await) };
+        self.0.get_or_probe(path, probe).await
+    }
+}
+
+// No flags when the tool cannot print its help, so plans only use what every build accepts
+pub async fn probe_flags(path: &Path) -> Flags {
+    run(path, "--help")
+        .await
+        .map_or_else(|_| Flags::default(), |(_, text)| Flags::parse(&text))
 }
 
 fn find_in_path() -> Option<PathBuf> {

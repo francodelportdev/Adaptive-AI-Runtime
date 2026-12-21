@@ -62,7 +62,7 @@ export interface QuantPlan {
   bytesPerToken: number | null;
   // Higher is better
   qualityRank: number;
-  // Only on the CPU, estimated from a measured bandwidth
+  // null when a tier the plan uses was not measured
   estimatedTokensPerSecond: number | null;
   plan: Plan | null;
   error: HfError | null;

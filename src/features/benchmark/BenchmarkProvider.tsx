@@ -10,7 +10,7 @@ import {
 
 const PROGRESS_EVENT = "benchmark-progress";
 
-type BenchmarkTask = "threads" | "backends";
+export type BenchmarkTask = "threads" | "backends" | "disk";
 
 interface BenchmarkContextValue {
   running: BenchmarkTask | null;
@@ -21,6 +21,8 @@ interface BenchmarkContextValue {
   // Grows with every saved measurement, so open plans know when to refresh
   measurements: number;
   measureThreads: (modelPath: string) => Promise<void>;
+  // Measures the disk that holds the file
+  measureDisk: (filePath: string) => Promise<void>;
   compareBackend: (id: string, modelPath: string) => Promise<void>;
   cancel: () => void;
 }
@@ -70,6 +72,13 @@ export function BenchmarkProvider({ children }: { children: ReactNode }) {
     },
     [run],
   );
+  const measureDisk = useCallback(
+    async (filePath: string) => {
+      const measured = await run("disk", () => invokeCommand("benchmark_disk", { filePath }));
+      if (measured) setMeasurements((count) => count + 1);
+    },
+    [run],
+  );
   const compareBackend = useCallback(
     async (id: string, modelPath: string) => {
       setComparison(null);
@@ -80,8 +89,8 @@ export function BenchmarkProvider({ children }: { children: ReactNode }) {
   const cancel = useCallback(() => void invokeCommand("cancel_benchmark"), []);
 
   const value = useMemo(
-    () => ({ running, progress, failure, comparison, measurements, measureThreads, compareBackend, cancel }),
-    [running, progress, failure, comparison, measurements, measureThreads, compareBackend, cancel],
+    () => ({ running, progress, failure, comparison, measurements, measureThreads, measureDisk, compareBackend, cancel }),
+    [running, progress, failure, comparison, measurements, measureThreads, measureDisk, compareBackend, cancel],
   );
   return <BenchmarkContext.Provider value={value}>{children}</BenchmarkContext.Provider>;
 }

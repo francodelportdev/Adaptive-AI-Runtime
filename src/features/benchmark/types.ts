@@ -1,3 +1,5 @@
+import type { DiskType } from "../hardware/types";
+
 export interface BenchmarkProgress {
   completed: number;
   total: number;
@@ -14,6 +16,15 @@ export interface ThreadBenchmark {
   bestThreads: number;
   saved: boolean;
   results: BenchmarkResult[];
+}
+
+export interface DiskBenchmark {
+  device: string;
+  fileSystem: string;
+  diskType: DiskType;
+  encrypted: boolean;
+  sequentialBytesPerSecond: number;
+  randomBytesPerSecond: number;
 }
 
 export interface BackendBenchmark {
@@ -38,6 +49,9 @@ export const BENCHMARK_ERROR_KINDS = [
   "failed",
   "timedOut",
   "invalidThreads",
+  "diskUnknown",
+  "fileTooSmall",
+  "cacheNotAvoided",
   "plan",
   "backend",
   "io",

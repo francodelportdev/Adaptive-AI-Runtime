@@ -18,6 +18,7 @@ import { PLAN_STATUS_TONES } from "../statusTones";
 import type { Plan, Reason, ReasonParam } from "../types";
 import type { RecommendationState } from "../useRecommendation";
 import { PlanMemory } from "./PlanMemory";
+import { PlanTiers } from "./PlanTiers";
 
 interface PlanPanelProps {
   model: ModelInfo;
@@ -99,6 +100,7 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
   const paramText = (param: ReasonParam) => {
     if (param.type === "bytes") return formatBytes(param.value, locale);
     if (param.type === "speed") return formatSpeed(param.value, locale);
+    if (param.type === "disk") return t(`recommendation.disks.${param.value}`);
     return param.type === "count" ? number(param.value) : param.value;
   };
   const reasonText = (reason: Reason) => {
@@ -130,7 +132,10 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
       ? undefined
       : selected > recommended.contextSize
         ? recommended.contextSize
-        : contextSteps(max, recommended.contextSize)
+        : // Less context barely changes what a disk plan reads
+          plan.status === "runsFromDisk"
+          ? undefined
+          : contextSteps(max, recommended.contextSize)
             .filter((size) => size < selected)
             .pop();
 
@@ -160,19 +165,12 @@ function PlanDetails({ plan, modelPath, recommendation, onRunStarted }: PlanDeta
             text={plan.threads === null}
           />
         </dl>
-        {plan.estimatedTokensPerSecond !== null && (
-          <p className="text-xs text-muted">
-            {t("recommendation.estimatedSpeed", {
-              speed: formatSpeed(plan.estimatedTokensPerSecond, locale),
-              bytes: formatBytes(plan.bytesPerToken, locale),
-            })}
-          </p>
-        )}
         <ThreadTuning
           modelPath={modelPath}
           measured={plan.threadsMeasured}
         />
 
+        <PlanTiers plan={plan} modelPath={modelPath} />
         <PlanMemory plan={plan} />
 
         {recommended && max !== null && (

@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::backends::{BackendError, Catalog, Registry};
-use adaptive_runtime_core::benchmark::{BackendComparison, BenchmarkError, ThreadBenchmark};
+use adaptive_runtime_core::benchmark::{
+    BackendComparison, BenchmarkError, DiskBenchmark, ThreadBenchmark,
+};
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{
     DownloadProgress, HfError, PartialDownload, QuantPriority, RepoPlans, RepoSummary,
@@ -112,6 +114,14 @@ pub async fn benchmark_threads(
     model_path: String,
 ) -> Result<ThreadBenchmark, BenchmarkError> {
     engine.benchmark_threads(Path::new(&model_path), None).await
+}
+
+#[tauri::command]
+pub async fn benchmark_disk(
+    engine: State<'_, Arc<Engine>>,
+    file_path: String,
+) -> Result<DiskBenchmark, BenchmarkError> {
+    engine.benchmark_disk(Path::new(&file_path)).await
 }
 
 #[tauri::command]

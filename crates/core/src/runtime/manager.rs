@@ -12,6 +12,7 @@ use tokio::sync::{Mutex, Notify};
 use super::args::{LOCALHOST, LaunchConfig, build_args};
 use super::error::{ErrorPayload, RuntimeError};
 use super::logs::{Failure, LogBuffer, LogLine, LogStream, classify_failure};
+use super::placement::Flags;
 use super::spawn::{ManagedChild, Spawner};
 use crate::events::{Event, EventHandler};
 
@@ -129,6 +130,7 @@ impl RuntimeManager {
         backend: &Path,
         model: &Path,
         config: LaunchConfig,
+        flags: &Flags,
         health_timeout: Duration,
     ) -> Result<RuntimeStatus, RuntimeError> {
         self.stop().await;
@@ -137,7 +139,7 @@ impl RuntimeManager {
         let port = free_port()?;
         let mut command = StdCommand::new(backend);
         command
-            .args(build_args(model, &config, port))
+            .args(build_args(model, &config, flags, port))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -160,7 +162,7 @@ impl RuntimeManager {
                     .unwrap_or_default(),
                 path: model.to_string_lossy().into_owned(),
                 context_size: config.context_size,
-                gpu_layers: config.gpu_layers,
+                gpu_layers: config.placement.gpu_layers,
                 threads: config.threads,
             }),
             port: Some(port),

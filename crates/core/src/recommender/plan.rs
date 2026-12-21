@@ -4,6 +4,9 @@ use serde::Serialize;
 
 use super::budget::{GpuBudget, MIB, MemoryBudget};
 use super::profile::ModelProfile;
+use super::tiers::{Offload, Split, Tiers};
+use super::usability::Usability;
+use crate::hardware::DiskType;
 
 // Compute buffers (activations, scratch) allocated by the runtime on top of weights and
 // KV cache; llama.cpp typically needs a few hundred MB for small and mid-size models.
@@ -21,6 +24,9 @@ const MAX_LAYERS_TRADED_PERCENT: u64 = 10;
 pub enum PlanStatus {
     Comfortable,
     Tight,
+    // Mixture-of-experts model whose experts are partly read from disk while it runs
+    RunsFromDisk,
+    // Dense model larger than memory: every token would read the missing part again
     ExceedsRam,
     DoesNotFit,
 }
@@ -40,17 +46,23 @@ pub struct Plan {
     pub device_mode: DeviceMode,
     pub gpu_layers: u64,
     pub total_layers: u64,
+    // Layers whose routed experts are on the GPU; None for dense models
+    pub gpu_expert_layers: Option<u64>,
     pub context_size: u64,
     pub max_context_size: Option<u64>,
     pub threads: Option<usize>,
     // False when the count is only a rule of thumb
     pub threads_measured: bool,
-    // Generation speed on the CPU, from the measured bandwidth and the bytes read per token
+    // From the bytes each tier reads per token and its measured speed; None when one of them was
+    // not measured or the model does not run from memory as planned
     pub estimated_tokens_per_second: Option<f64>,
+    // Present whenever there is an estimate
+    pub usability: Option<Usability>,
     pub bytes_per_token: u64,
     pub requires_closing_apps: bool,
     pub weights_from_file_size: bool,
     pub memory: MemoryBreakdown,
+    pub tiers: Tiers,
     pub reasons: Vec<Reason>,
 }
 
@@ -78,6 +90,21 @@ pub struct VramUsage {
     pub weights_bytes: u64,
     pub kv_bytes: u64,
     pub overhead_bytes: u64,
+}
+
+impl Plan {
+    pub fn weights_bytes(&self) -> u64 {
+        [self.tiers.vram, Some(self.tiers.ram), self.tiers.disk]
+            .into_iter()
+            .flatten()
+            .map(|tier| tier.weights_bytes)
+            .sum()
+    }
+
+    // Expert layers count apart, since a mixture-of-experts model places them on their own
+    fn offloaded(&self) -> u64 {
+        self.gpu_layers + self.gpu_expert_layers.unwrap_or(0)
+    }
 }
 
 impl RamUsage {
@@ -111,6 +138,13 @@ pub enum ReasonKey {
     ThreadsFromPhysicalCores,
     ThreadsUnknown,
     CpuPowerSaving,
+    ExpertsSplit,
+    SharedPartlyOnGpu,
+    BackendWithoutExpertPlacement,
+    RunsFromDisk,
+    DiskSpeedMeasured,
+    DiskSpeedUnknown,
+    ContextLeavesRamForExperts,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -120,6 +154,7 @@ pub enum ReasonParam {
     Count(u64),
     Speed(f64),
     Text(&'static str),
+    Disk(DiskType),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -137,46 +172,34 @@ impl Reason {
     }
 }
 
-use ReasonParam::{Bytes, Count, Speed, Text};
+use ReasonParam::{Bytes, Count, Disk, Speed, Text};
 
 pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: u64) -> Plan {
     let layers = profile.layer_count();
     let kv_per_layer = profile.kv_bytes_per_token_per_layer.saturating_mul(context);
 
-    let gpu_layers = budget.gpu.vram_budget().map_or(0, |vram| {
-        layers_fitting_in_vram(profile, kv_per_layer, vram)
-    });
-    let cpu_layers = layers - gpu_layers;
-    let cpu_layer_count = usize::try_from(cpu_layers).unwrap_or(usize::MAX);
+    let offload = Offload::plan(profile, budget, kv_per_layer);
+    let gpu_layers = offload.gpu_layers;
+    let split = Split::new(profile, offload);
 
-    let output_on_gpu = gpu_layers > 0 && gpu_layers == layers;
-    let output_vram = if output_on_gpu {
-        profile.output_bytes
-    } else {
-        0
-    };
-
-    let ram = RamUsage {
+    let mut ram = RamUsage {
         budget_bytes: budget.ram_budget,
         budget_if_closed_bytes: budget.ram_budget_if_closed,
-        weights_bytes: profile.layer_bytes[..cpu_layer_count]
-            .iter()
-            .fold(profile.non_layer_bytes - output_vram, |acc, &b| {
-                acc.saturating_add(b)
-            }),
-        kv_bytes: kv_per_layer.saturating_mul(cpu_layers),
+        weights_bytes: split.ram_shared.saturating_add(split.ram_experts),
+        kv_bytes: kv_per_layer.saturating_mul(layers - gpu_layers),
         overhead_bytes: if gpu_layers == 0 { RUNTIME_OVERHEAD } else { 0 },
     };
     let vram = budget.gpu.vram_budget().map(|vram_budget| VramUsage {
         budget_bytes: vram_budget,
-        weights_bytes: profile.layer_bytes[cpu_layer_count..]
-            .iter()
-            .fold(output_vram, |acc, &b| acc.saturating_add(b)),
+        weights_bytes: split.vram_shared.saturating_add(split.vram_experts),
         kv_bytes: kv_per_layer.saturating_mul(gpu_layers),
         overhead_bytes: if gpu_layers > 0 { RUNTIME_OVERHEAD } else { 0 },
     });
 
     let ram_used = ram.used();
+    // Everything but the experts, which every token needs
+    let ram_fixed = ram_used.saturating_sub(split.ram_experts);
+    let mut disk_experts = 0;
     let (status, requires_closing_apps) = if ram_used <= budget.ram_budget {
         let status = if within_percent(ram_used, budget.ram_budget) {
             PlanStatus::Comfortable
@@ -186,15 +209,27 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
         (status, false)
     } else if ram_used <= budget.ram_budget_if_closed {
         (PlanStatus::Tight, true)
+    } else if split.ram_experts > 0 && ram_fixed <= budget.ram_budget_if_closed {
+        // Uses the RAM that is free now when the shared weights fit in it
+        let closing_apps = ram_fixed > budget.ram_budget;
+        let room = if closing_apps {
+            budget.ram_budget_if_closed
+        } else {
+            budget.ram_budget
+        };
+        disk_experts = split.ram_experts.saturating_sub(room - ram_fixed);
+        ram.weights_bytes -= disk_experts;
+        (PlanStatus::RunsFromDisk, closing_apps)
     } else if ram.kv_bytes + ram.overhead_bytes <= budget.ram_budget_if_closed {
         (PlanStatus::ExceedsRam, false)
     } else {
         (PlanStatus::DoesNotFit, false)
     };
+    let tiers = split.tiers(profile, budget, disk_experts);
 
     let device_mode = match gpu_layers {
         0 => DeviceMode::Cpu,
-        g if g == layers => DeviceMode::Gpu,
+        g if g == layers && offload.gpu_expert_layers == layers => DeviceMode::Gpu,
         _ => DeviceMode::Hybrid,
     };
 
@@ -205,8 +240,18 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
             &[("fileSize", Bytes(profile.file_size_bytes))],
         ));
     }
-    reasons.push(offload_reason(profile, budget, gpu_layers, kv_per_layer));
-    reasons.push(memory_reason(status, requires_closing_apps, &ram, budget));
+    reasons.push(offload_reason(profile, budget, offload, kv_per_layer));
+    if profile.is_moe() && gpu_layers < layers && !budget.expert_placement && vram.is_some() {
+        reasons.push(Reason::new(ReasonKey::BackendWithoutExpertPlacement, &[]));
+    }
+    reasons.push(memory_reason(
+        status,
+        requires_closing_apps,
+        &ram,
+        &tiers,
+        budget,
+    ));
+    reasons.extend(disk_speed_reason(&tiers));
     reasons.push(Reason::new(
         ReasonKey::KvCacheSize,
         &[
@@ -232,24 +277,26 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
         ));
     }
 
+    let runs = !matches!(status, PlanStatus::ExceedsRam | PlanStatus::DoesNotFit);
+    let estimated_tokens_per_second = runs.then(|| tiers.tokens_per_second()).flatten();
+
     Plan {
         status,
         device_mode,
         gpu_layers,
         total_layers: layers,
+        gpu_expert_layers: profile.is_moe().then_some(offload.gpu_expert_layers),
         context_size: context,
         max_context_size: profile.max_context,
         threads,
         threads_measured: budget.measured_threads.is_some(),
-        estimated_tokens_per_second: (device_mode == DeviceMode::Cpu
-            && profile.bytes_per_token > 0)
-            .then_some(budget.measured_bandwidth)
-            .flatten()
-            .map(|b| b.bytes_per_second / profile.bytes_per_token as f64),
+        estimated_tokens_per_second,
+        usability: estimated_tokens_per_second.map(Usability::from_speed),
         bytes_per_token: profile.bytes_per_token,
         requires_closing_apps,
         weights_from_file_size: profile.weights_from_file_size,
         memory: MemoryBreakdown { ram, vram },
+        tiers,
         reasons,
     }
 }
@@ -277,30 +324,26 @@ fn within_percent(used: u64, budget: u64) -> bool {
     used.saturating_mul(100) <= budget.saturating_mul(COMFORTABLE_PERCENT)
 }
 
-// Offloads the last layers first, as llama.cpp does; each one brings its KV cache along
-fn layers_fitting_in_vram(profile: &ModelProfile, kv_per_layer: u64, vram_budget: u64) -> u64 {
-    let mut used = RUNTIME_OVERHEAD;
-    let mut fitted = 0;
-    for &layer in profile.layer_bytes.iter().rev() {
-        used = used.saturating_add(layer).saturating_add(kv_per_layer);
-        if used > vram_budget {
-            break;
-        }
-        fitted += 1;
-    }
-    // Full offload also moves the output projection, as llama.cpp does
-    if fitted == profile.layer_count() && used.saturating_add(profile.output_bytes) > vram_budget {
-        fitted -= 1;
-    }
-    fitted
+fn disk_speed_reason(tiers: &Tiers) -> Option<Reason> {
+    let disk = tiers.disk?;
+    let per_token = ("perToken", Bytes(disk.bytes_per_token));
+    let kind = ("disk", Disk(tiers.disk_type));
+    Some(match disk.bytes_per_second {
+        Some(speed) => Reason::new(
+            ReasonKey::DiskSpeedMeasured,
+            &[kind, per_token, ("diskSpeed", Bytes(speed as u64))],
+        ),
+        None => Reason::new(ReasonKey::DiskSpeedUnknown, &[kind, per_token]),
+    })
 }
 
 fn offload_reason(
     profile: &ModelProfile,
     budget: &MemoryBudget,
-    gpu_layers: u64,
+    offload: Offload,
     kv_per_layer: u64,
 ) -> Reason {
+    let gpu_layers = offload.gpu_layers;
     let vram_budget = match budget.gpu {
         GpuBudget::Dedicated { budget, .. } => budget,
         GpuBudget::NotUsable => return Reason::new(ReasonKey::NoDedicatedGpu, &[]),
@@ -314,7 +357,27 @@ fn offload_reason(
     let layers = profile.layer_count();
     let vram = ("vramBudget", Bytes(vram_budget));
 
-    if gpu_layers == layers {
+    let split = profile.is_moe() && budget.expert_placement;
+
+    if split && gpu_layers == layers && offload.gpu_expert_layers < layers {
+        Reason::new(
+            ReasonKey::ExpertsSplit,
+            &[
+                ("expertLayers", Count(offload.gpu_expert_layers)),
+                ("totalLayers", Count(layers)),
+                vram,
+            ],
+        )
+    } else if split && gpu_layers > 0 && gpu_layers < layers {
+        Reason::new(
+            ReasonKey::SharedPartlyOnGpu,
+            &[
+                ("gpuLayers", Count(gpu_layers)),
+                ("totalLayers", Count(layers)),
+                vram,
+            ],
+        )
+    } else if gpu_layers == layers {
         Reason::new(
             ReasonKey::FullOffload,
             &[("totalLayers", Count(layers)), vram],
@@ -329,7 +392,13 @@ fn offload_reason(
             ],
         )
     } else {
-        let first_layer = profile.layer_bytes.last().copied().unwrap_or(0);
+        let last = |sizes: &[u64]| sizes.last().copied().unwrap_or(0);
+        let experts = if split {
+            last(&profile.expert_layer_bytes)
+        } else {
+            0
+        };
+        let first_layer = last(&profile.layer_bytes) - experts;
         Reason::new(
             ReasonKey::GpuTooSmall,
             &[
@@ -347,6 +416,7 @@ fn memory_reason(
     status: PlanStatus,
     requires_closing_apps: bool,
     ram: &RamUsage,
+    tiers: &Tiers,
     budget: &MemoryBudget,
 ) -> Reason {
     let used = ram.used();
@@ -371,6 +441,17 @@ fn memory_reason(
                 ("used", Bytes(used)),
                 ("free", Bytes(budget.ram_budget - used)),
                 budget_param,
+            ],
+        ),
+        PlanStatus::RunsFromDisk => Reason::new(
+            ReasonKey::RunsFromDisk,
+            &[
+                ("ramExperts", Bytes(tiers.ram.expert_bytes)),
+                (
+                    "diskExperts",
+                    Bytes(tiers.disk.map_or(0, |d| d.weights_bytes)),
+                ),
+                ("disk", Disk(tiers.disk_type)),
             ],
         ),
         PlanStatus::ExceedsRam => Reason::new(
@@ -408,12 +489,17 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
         .map(|&context| plan_for_context(profile, budget, context))
         .collect();
     // Context never costs GPU layers: offload matters more for speed than extra context
-    let target_gpu_layers = plans.last().map_or(0, |plan| plan.gpu_layers);
+    let target_gpu_layers = plans.last().map_or(0, Plan::offloaded);
     // Reaching the preferred context may cost a few layers; larger contexts never do
     let preferred_context = profile
         .max_context
         .map_or(PREFERRED_CONTEXT, |max| max.min(PREFERRED_CONTEXT));
-    let tolerated_layers = profile.layer_count() * MAX_LAYERS_TRADED_PERCENT / 100;
+    let offloadable = if profile.is_moe() {
+        profile.layer_count() * 2
+    } else {
+        profile.layer_count()
+    };
+    let tolerated_layers = offloadable * MAX_LAYERS_TRADED_PERCENT / 100;
     let min_gpu_layers = |context: u64| {
         if context == preferred_context {
             target_gpu_layers.saturating_sub(tolerated_layers)
@@ -425,7 +511,7 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
     let fits = |plan: &Plan, allowed: &[PlanStatus], closing_apps: bool| {
         allowed.contains(&plan.status)
             && plan.requires_closing_apps == closing_apps
-            && plan.gpu_layers >= min_gpu_layers(plan.context_size)
+            && plan.offloaded() >= min_gpu_layers(plan.context_size)
     };
     let chosen = plans
         .iter()
@@ -449,16 +535,26 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
         });
 
     let Some(index) = chosen else {
-        return plans
+        let mut plan = plans
             .into_iter()
             .last()
             .unwrap_or_else(|| plan_for_context(profile, budget, smallest));
+        if plan.status == PlanStatus::RunsFromDisk {
+            plan.reasons.insert(
+                0,
+                Reason::new(
+                    ReasonKey::ContextLeavesRamForExperts,
+                    &[("contextSize", Count(plan.context_size))],
+                ),
+            );
+        }
+        return plan;
     };
 
     let mut plan = plans[index].clone();
     let larger_fit_with_fewer_layers = plans[..index].iter().any(|larger| {
         matches!(larger.status, PlanStatus::Comfortable | PlanStatus::Tight)
-            && larger.gpu_layers < plan.gpu_layers
+            && larger.offloaded() < plan.offloaded()
     });
     let context_reason = match profile.max_context {
         None => Reason::new(ReasonKey::ContextMaxUnknown, &[]),
@@ -483,13 +579,13 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
         ),
     };
     plan.reasons.insert(0, context_reason);
-    if plan.gpu_layers < target_gpu_layers {
+    if plan.offloaded() < target_gpu_layers {
         plan.reasons.insert(
             1,
             Reason::new(
                 ReasonKey::LayersTradedForContext,
                 &[
-                    ("tradedLayers", Count(target_gpu_layers - plan.gpu_layers)),
+                    ("tradedLayers", Count(target_gpu_layers - plan.offloaded())),
                     ("contextSize", Count(plan.context_size)),
                     ("maxTraded", Count(tolerated_layers)),
                 ],
@@ -501,7 +597,7 @@ pub fn recommend(profile: &ModelProfile, budget: &MemoryBudget) -> Plan {
 
 #[cfg(test)]
 mod tests {
-    use super::super::budget::{GIB, MeasuredThreads, MemoryBudget};
+    use super::super::budget::{DiskBudget, GIB, MeasuredThreads, MemoryBudget};
     use super::*;
     use crate::hardware::{
         CpuInfo, GpuInfo, GpuMemoryType, GpuSource, GpuVendor, HardwareInfo, MemoryInfo, SwapInfo,
@@ -576,8 +672,12 @@ mod tests {
     fn model(layers: usize, layer_mib: u64, kv_per_token_layer: u64, max_ctx: u64) -> ModelProfile {
         ModelProfile {
             layer_bytes: vec![layer_mib * MIB; layers],
+            expert_layer_bytes: vec![0; layers],
+            expert_count: 0,
+            expert_used_count: 0,
             non_layer_bytes: 200 * MIB,
             output_bytes: 0,
+            lookup_bytes: 0,
             kv_bytes_per_token_per_layer: kv_per_token_layer,
             max_context: Some(max_ctx),
             file_size_bytes: 0,
@@ -837,5 +937,256 @@ mod tests {
         let plan = recommend(&model(4, 10, 1024, 1024), &laptop());
         assert_eq!(plan.context_size, 1024);
         assert!(has_reason(&plan, ReasonKey::ContextAtModelMax));
+    }
+
+    // 8 layers of 64 MiB shared and 1 GiB of experts, 16 experts with 2 used per token, plus a
+    // 64 MiB embedding table and a 64 MiB output projection
+    fn moe() -> ModelProfile {
+        from_gguf(true)
+    }
+
+    // The same sizes without experts
+    fn dense() -> ModelProfile {
+        from_gguf(false)
+    }
+
+    fn from_gguf(moe: bool) -> ModelProfile {
+        let mut builder = crate::model::GgufBuilder::new(3)
+            .string("general.architecture", "test")
+            .u32("test.block_count", 8)
+            .u32("test.context_length", 8192)
+            .u32("test.embedding_length", 128)
+            .u32("test.attention.head_count", 4)
+            .u32("test.attention.head_count_kv", 4)
+            .tensor("token_embd.weight", &[4096, 4096], 0)
+            .tensor("output.weight", &[4096, 4096], 0);
+        if moe {
+            builder = builder
+                .u32("test.expert_count", 16)
+                .u32("test.expert_used_count", 2);
+        }
+        let ffn = if moe { "ffn_up_exps" } else { "ffn_up" };
+        for layer in 0..8 {
+            builder = builder
+                .tensor(&format!("blk.{layer}.attn_q.weight"), &[4096, 4096], 0)
+                .tensor(&format!("blk.{layer}.{ffn}.weight"), &[4096, 4096, 16], 0);
+        }
+        let header = std::io::Cursor::new(builder.build());
+        let parsed = crate::model::parse_parts([(header, 0)], "m".into()).expect("parse");
+        ModelProfile::from_parsed(&parsed).expect("profile")
+    }
+
+    // Free RAM and VRAM in MiB; every tier measured at a round speed
+    fn machine(ram_mib: u64, vram_mib: Option<u64>) -> MemoryBudget {
+        MemoryBudget {
+            ram_total: 2 * ram_mib * MIB,
+            ram_available: ram_mib * MIB,
+            ram_budget: ram_mib * MIB,
+            ram_budget_if_closed: ram_mib * MIB,
+            swap_bytes: 0,
+            gpu: vram_mib.map_or(GpuBudget::NotUsable, |mib| GpuBudget::Dedicated {
+                available: mib * MIB,
+                budget: mib * MIB,
+            }),
+            threads: Some(4),
+            measured_threads: None,
+            measured_bandwidth: Some(crate::benchmark::MeasuredBandwidth {
+                bytes_per_second: (16 * GIB) as f64,
+                bytes_per_token: GIB,
+                tokens_per_second: 16.0,
+            }),
+            vram_bandwidth: Some((128 * GIB) as f64),
+            disk: DiskBudget {
+                kind: DiskType::Ssd,
+                random_bytes_per_second: Some((GIB / 2) as f64),
+            },
+            expert_placement: true,
+            power_saving: None,
+        }
+    }
+
+    const CONTEXT: u64 = 1024;
+
+    fn seconds_per_token(plan: &Plan) -> f64 {
+        1.0 / plan.estimated_tokens_per_second.expect("estimate")
+    }
+
+    fn assert_conserves_weights(plan: &Plan, profile: &ModelProfile) {
+        assert_eq!(plan.weights_bytes(), profile.total_weight_bytes());
+        assert_eq!(plan.memory.ram.weights_bytes, plan.tiers.ram.weights_bytes);
+        if let Some(vram) = &plan.memory.vram {
+            assert!(vram.weights_bytes + vram.kv_bytes + vram.overhead_bytes <= vram.budget_bytes);
+        }
+    }
+
+    #[test]
+    fn moe_in_vram_only() {
+        let profile = moe();
+        let plan = plan_for_context(&profile, &machine(4096, Some(16 * 1024)), CONTEXT);
+        assert_conserves_weights(&plan, &profile);
+        assert_eq!(plan.device_mode, DeviceMode::Gpu);
+        assert_eq!((plan.gpu_layers, plan.gpu_expert_layers), (8, Some(8)));
+        assert_eq!(plan.status, PlanStatus::Comfortable);
+        assert!(has_reason(&plan, ReasonKey::FullOffload));
+        // The embedding table stays in RAM, where only one row is read
+        assert_eq!(plan.tiers.ram.weights_bytes, 64 * MIB);
+        assert_eq!(plan.tiers.ram.bytes_per_token, 0);
+        // 576 MiB shared and an eighth of 8 GiB
+        assert_eq!(
+            plan.tiers.vram.map(|t| t.bytes_per_token),
+            Some((576 + 1024) * MIB)
+        );
+        assert!((seconds_per_token(&plan) - 1600.0 / 1024.0 / 128.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn moe_in_vram_and_ram() {
+        let profile = moe();
+        let budget = machine(12 * 1024, Some(3 * 1024));
+        let plan = plan_for_context(&profile, &budget, CONTEXT);
+        assert_conserves_weights(&plan, &profile);
+        // Every layer's shared part, then the experts of the last 2 layers
+        assert_eq!((plan.gpu_layers, plan.gpu_expert_layers), (8, Some(2)));
+        assert_eq!(plan.device_mode, DeviceMode::Hybrid);
+        assert_eq!(plan.status, PlanStatus::Comfortable);
+        assert!(has_reason(&plan, ReasonKey::ExpertsSplit));
+        assert!(plan.tiers.disk.is_none());
+        assert_eq!(plan.memory.ram.kv_bytes, 0);
+        // 576 + 256 MiB in VRAM and 768 MiB in RAM
+        let expected = 832.0 / 1024.0 / 128.0 + 768.0 / 1024.0 / 16.0;
+        assert!((seconds_per_token(&plan) - expected).abs() < 1e-9);
+
+        // A tier without a measurement leaves the plan without an estimate
+        let mut unmeasured = budget.clone();
+        unmeasured.vram_bandwidth = None;
+        let plan = plan_for_context(&profile, &unmeasured, CONTEXT);
+        assert_eq!(plan.estimated_tokens_per_second, None);
+
+        // Without the flags, layers move whole as in a dense model
+        let mut old_backend = budget;
+        old_backend.expert_placement = false;
+        let plan = plan_for_context(&profile, &old_backend, CONTEXT);
+        assert_conserves_weights(&plan, &profile);
+        assert_eq!((plan.gpu_layers, plan.gpu_expert_layers), (2, Some(2)));
+        assert!(has_reason(&plan, ReasonKey::BackendWithoutExpertPlacement));
+    }
+
+    #[test]
+    fn moe_in_vram_ram_and_disk() {
+        let profile = moe();
+        let plan = plan_for_context(&profile, &machine(4 * 1024, Some(3 * 1024)), CONTEXT);
+        assert_conserves_weights(&plan, &profile);
+        assert_eq!(plan.status, PlanStatus::RunsFromDisk);
+        assert_eq!((plan.gpu_layers, plan.gpu_expert_layers), (8, Some(2)));
+        // RAM holds the embedding table and 4032 MiB of the 6 GiB of experts left
+        assert_eq!(plan.tiers.ram.expert_bytes, 4032 * MIB);
+        let disk = plan.tiers.disk.expect("disk");
+        assert_eq!(disk.weights_bytes, (6144 - 4032) * MIB);
+        let expected = 832.0 / 1024.0 / 128.0 + 504.0 / 1024.0 / 16.0 + 264.0 / 512.0;
+        assert!((seconds_per_token(&plan) - expected).abs() < 1e-9);
+    }
+
+    #[test]
+    fn moe_in_ram_only() {
+        let profile = moe();
+        let plan = plan_for_context(&profile, &machine(12 * 1024, None), CONTEXT);
+        assert_conserves_weights(&plan, &profile);
+        assert_eq!(plan.status, PlanStatus::Comfortable);
+        assert_eq!((plan.gpu_layers, plan.gpu_expert_layers), (0, Some(0)));
+        assert_eq!(plan.tiers.ram.bytes_per_token, profile.bytes_per_token);
+        assert!(plan.tiers.vram.is_none() && plan.tiers.disk.is_none());
+    }
+
+    #[test]
+    fn moe_in_ram_and_disk() {
+        let profile = moe();
+        let mut budget = machine(4 * 1024, None);
+        let plan = recommend(&profile, &budget);
+        assert_conserves_weights(&plan, &profile);
+        assert_eq!(plan.status, PlanStatus::RunsFromDisk);
+        assert_eq!(plan.device_mode, DeviceMode::Cpu);
+        assert_eq!(plan.memory.ram.used(), budget.ram_budget);
+        for key in [
+            ReasonKey::RunsFromDisk,
+            ReasonKey::DiskSpeedMeasured,
+            ReasonKey::ContextLeavesRamForExperts,
+        ] {
+            assert!(has_reason(&plan, key), "{key:?}");
+        }
+        let reason = plan
+            .reasons
+            .iter()
+            .find(|r| r.key == ReasonKey::RunsFromDisk);
+        assert_eq!(
+            reason.and_then(|r| r.params.get("disk")),
+            Some(&Disk(DiskType::Ssd))
+        );
+
+        let speed = plan.estimated_tokens_per_second.expect("estimate");
+        assert_eq!(plan.usability, Some(Usability::from_speed(speed)));
+
+        budget.disk.random_bytes_per_second = None;
+        let plan = recommend(&profile, &budget);
+        assert_eq!(plan.estimated_tokens_per_second, None);
+        assert_eq!(plan.usability, None);
+        assert!(has_reason(&plan, ReasonKey::DiskSpeedUnknown));
+    }
+
+    #[test]
+    fn moe_whose_shared_weights_do_not_fit_is_not_runnable() {
+        let plan = plan_for_context(&moe(), &machine(700, None), CONTEXT);
+        assert_eq!(plan.status, PlanStatus::ExceedsRam);
+        assert!(plan.tiers.disk.is_none());
+        assert_eq!(plan.estimated_tokens_per_second, None);
+    }
+
+    #[test]
+    fn moe_uses_the_ram_of_other_apps_only_when_needed() {
+        let mut budget = machine(500, None);
+        budget.ram_budget_if_closed = 4 * GIB;
+        let plan = plan_for_context(&moe(), &budget, CONTEXT);
+        assert_eq!(plan.status, PlanStatus::RunsFromDisk);
+        assert!(plan.requires_closing_apps);
+        budget.ram_budget = 2 * GIB;
+        let plan = plan_for_context(&moe(), &budget, CONTEXT);
+        assert!(!plan.requires_closing_apps);
+        assert_eq!(plan.memory.ram.used(), 2 * GIB);
+    }
+
+    #[test]
+    fn shared_weights_come_before_experts_in_a_small_vram() {
+        // 300 MiB of overhead leaves room for 3 layers' shared part, and no experts
+        let plan = plan_for_context(&moe(), &machine(12 * 1024, Some(512)), CONTEXT);
+        assert_eq!((plan.gpu_layers, plan.gpu_expert_layers), (3, Some(0)));
+        assert!(has_reason(&plan, ReasonKey::SharedPartlyOnGpu));
+        let plan = plan_for_context(&moe(), &machine(12 * 1024, Some(320)), CONTEXT);
+        assert_eq!(plan.device_mode, DeviceMode::Cpu);
+        assert!(has_reason(&plan, ReasonKey::GpuTooSmall));
+    }
+
+    #[test]
+    fn dense_models_never_use_the_disk_tier() {
+        let profile = dense();
+        assert!(!profile.is_moe());
+        for vram in [None, Some(3 * 1024)] {
+            let plan = plan_for_context(&profile, &machine(4 * 1024, vram), CONTEXT);
+            assert_eq!(plan.status, PlanStatus::ExceedsRam);
+            assert!(plan.tiers.disk.is_none());
+            assert_eq!(plan.gpu_expert_layers, None);
+            assert_eq!(plan.estimated_tokens_per_second, None);
+        }
+    }
+
+    #[test]
+    fn dense_estimates_cover_gpu_and_hybrid_plans() {
+        let profile = dense();
+        let plan = plan_for_context(&profile, &machine(12 * 1024, Some(16 * 1024)), CONTEXT);
+        assert_eq!(plan.device_mode, DeviceMode::Gpu);
+        assert!((seconds_per_token(&plan) - (8.0 + 0.5625) / 128.0).abs() < 1e-9);
+        let plan = plan_for_context(&profile, &machine(12 * 1024, Some(3 * 1024)), CONTEXT);
+        assert_eq!((plan.device_mode, plan.gpu_layers), (DeviceMode::Hybrid, 2));
+        // 2 layers in VRAM; 6 layers and the output projection in RAM
+        let expected = 2.125 / 128.0 + (6.0 * 1.0625 + 0.0625) / 16.0;
+        assert!((seconds_per_token(&plan) - expected).abs() < 1e-9);
     }
 }

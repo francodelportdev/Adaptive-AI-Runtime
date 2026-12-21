@@ -19,6 +19,14 @@ pub enum BenchmarkError {
     Failed(String),
     #[error("{0} did not finish a run in time")]
     TimedOut(String),
+    #[error("the disk that holds the file could not be identified")]
+    DiskUnknown,
+    #[error("the file is too small to measure the disk; use one of at least 256 MB")]
+    FileTooSmall,
+    #[error(
+        "this disk does not support direct reads, and the file fits in free RAM, so the page cache would distort the result"
+    )]
+    CacheNotAvoided,
     #[error("thread counts must be greater than zero")]
     InvalidThreads,
     #[error(transparent)]
@@ -40,6 +48,9 @@ impl BenchmarkError {
             Self::Unavailable(_) => "unavailable",
             Self::Failed(_) => "failed",
             Self::TimedOut(_) => "timedOut",
+            Self::DiskUnknown => "diskUnknown",
+            Self::FileTooSmall => "fileTooSmall",
+            Self::CacheNotAvoided => "cacheNotAvoided",
             Self::InvalidThreads => "invalidThreads",
             Self::Plan(_) => "plan",
             Self::Runtime(_) | Self::Backend(_) => "backend",

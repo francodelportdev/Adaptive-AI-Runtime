@@ -3,6 +3,7 @@ import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { StatusText } from "../../../components/StatusPill";
 import { formatBytes, formatSpeed, formatTokensShort } from "../../../lib/format";
+import { UsabilityLabel } from "../../recommender/components/UsabilityLabel";
 import { PLAN_STATUS_TONES } from "../../recommender/statusTones";
 import type { QuantPlan } from "../types";
 
@@ -13,7 +14,7 @@ interface QuantTableProps {
   downloaded: Set<string>;
   paused: Set<string>;
   busy: boolean;
-  // Bytes per second measured on this machine; the speed column only shows with it
+  // Bytes per second measured in RAM on this machine
   bandwidth: number | null;
   onDownload: (quant: string) => void;
 }
@@ -21,6 +22,8 @@ interface QuantTableProps {
 export function QuantTable({ quants, recommended, downloaded, paused, busy, bandwidth, onDownload }: QuantTableProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
+  // A plan that only uses the GPU can have an estimate without a RAM measurement
+  const showSpeed = bandwidth !== null || quants.some((q) => q.estimatedTokensPerSecond !== null);
 
   return (
     <table className="w-full border-separate border-spacing-y-1.5 text-left">
@@ -30,7 +33,7 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
           <th scope="col" className="px-3 font-semibold">{t("hf.table.size")}</th>
           <th scope="col" className="px-3 font-semibold">{t("hf.table.quality")}</th>
           <th scope="col" className="px-3 font-semibold">{t("hf.table.plan")}</th>
-          {bandwidth !== null && (
+          {showSpeed && (
             <th scope="col" className="px-3 font-semibold">
               {t("hf.table.speed")}
             </th>
@@ -86,11 +89,16 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
                   </span>
                 )}
               </td>
-              {bandwidth !== null && (
+              {showSpeed && (
                 <td className={`${cell} border-y font-mono text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
                   {quant.estimatedTokensPerSecond === null
                     ? "—"
                     : t("hf.speed", { value: formatSpeed(quant.estimatedTokensPerSecond, locale) })}
+                  {plan?.usability && (
+                    <span className="mt-1 block">
+                      <UsabilityLabel usability={plan.usability} />
+                    </span>
+                  )}
                 </td>
               )}
               <td

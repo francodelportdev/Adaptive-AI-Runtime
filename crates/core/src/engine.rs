@@ -8,11 +8,12 @@ use tokio::task::spawn_blocking;
 use crate::backends::{BackendError, BackendsState, Catalog, InstalledBackend, Registry};
 use crate::benchmark::{
     self, BackendBenchmark, BackendComparison, BackendKey, BenchmarkError, BenchmarkProgress,
-    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, SlotGuard, ThreadBenchmark, TuningStore,
-    fastest, normalize_threads, thread_candidates,
+    BenchmarkRequest, BenchmarkResult, BenchmarkSlot, DiskBenchmark, DiskStore, GpuReads,
+    Measurement, SlotGuard, ThreadBenchmark, TuningStore, fastest, measure_disk, normalize_threads,
+    thread_candidates,
 };
 use crate::events::{Event, EventHandler};
-use crate::hardware::HardwareInfo;
+use crate::hardware::{HardwareInfo, disk_for};
 use crate::hf::{
     self, AnalysisCache, DownloadPlan, DownloadProgress, HF_URL, HfClient, HfError,
     PartialDownload, QuantPriority, RemoteModel, RepoPlans, RepoSummary,
@@ -24,8 +25,8 @@ use crate::recommender::{
     tuning_key,
 };
 use crate::runtime::{
-    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, Keyring, LOCALHOST,
-    LaunchConfig, LocalApiSettings, LogLine, ProcessLock, RuntimeError, RuntimeManager,
+    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, FlagCache, Keyring, LOCALHOST,
+    LaunchConfig, LocalApiSettings, LogLine, Placement, ProcessLock, RuntimeError, RuntimeManager,
     RuntimeStatus, SecretStore, SettingsState, locate, stream_chat, unmanaged_path,
 };
 
@@ -37,7 +38,9 @@ pub struct Engine {
     runtime: RuntimeManager,
     profiles: ProfileCache,
     devices: DeviceCache,
+    flags: FlagCache,
     tuning: TuningStore,
+    disks: DiskStore,
     benchmark: BenchmarkSlot,
     events: EventHandler,
     library: ModelLibrary,
@@ -83,7 +86,9 @@ impl Engine {
             runtime: RuntimeManager::new(events.clone(), tokio)?,
             profiles: ProfileCache::default(),
             devices: DeviceCache::default(),
+            flags: FlagCache::default(),
             tuning: TuningStore::new(&paths.data),
+            disks: DiskStore::new(&paths.data),
             benchmark: BenchmarkSlot::default(),
             events,
             library: ModelLibrary::new(&paths.data),
@@ -124,8 +129,9 @@ impl Engine {
     ) -> Result<Plan, RecommendError> {
         let cache = self.profiles.clone();
         let tuning = self.tuning.clone();
+        let disks = self.disks.clone();
         let model = model.to_path_buf();
-        tokio::task::spawn_blocking(move || build_plan(&cache, &tuning, &model, context, backend))
+        spawn_blocking(move || build_plan(&cache, &tuning, &disks, &model, context, backend))
             .await
             .map_err(|e| RecommendError::Task(e.to_string()))?
     }
@@ -140,17 +146,31 @@ impl Engine {
         if configured.is_none()
             && let Some(active) = self.backends.active()
         {
-            return managed_backend(&active);
+            return self.managed_backend(&active).await;
         }
         match unmanaged_path(configured) {
             Some(path) => PlanBackend {
                 supports_gpu: self.devices.has_devices(&path).await,
+                places_experts: self.flags.get(&path).await.can_place_experts(),
                 key: BackendKey::unmanaged(&path),
             },
             None => PlanBackend {
                 supports_gpu: true,
+                places_experts: true,
                 key: None,
             },
+        }
+    }
+
+    async fn managed_backend(&self, backend: &InstalledBackend) -> PlanBackend {
+        PlanBackend {
+            supports_gpu: backend.supports_gpu(),
+            places_experts: self
+                .flags
+                .get(&backend.server_path)
+                .await
+                .can_place_experts(),
+            key: Some(backend.key()),
         }
     }
 
@@ -184,8 +204,13 @@ impl Engine {
                 .map(thread_candidates)
                 .ok_or(RecommendError::HardwareUnavailable)?,
         };
-        let request = BenchmarkRequest::new(server.into(), model, threads, plan.gpu_layers);
-        let results = self.run_benchmark(&request, &mut cancel, 0, 1).await?;
+        let placement = Placement::from(&plan);
+        // Estimates for hybrid plans need the speed of RAM too, which a GPU run does not show
+        let in_ram = plan.memory.ram.budget_bytes >= plan.weights_bytes();
+        let measures_ram = save && plan.gpu_layers > 0 && in_ram;
+        let stages = if measures_ram { 2 } else { 1 };
+        let request = BenchmarkRequest::new(server.into(), model, threads, placement);
+        let results = self.run_benchmark(&request, &mut cancel, 0, stages).await?;
         let best_threads = fastest(&results)
             .map(|best| best.threads)
             .ok_or_else(|| BenchmarkError::Failed("no results".into()))?;
@@ -196,19 +221,65 @@ impl Engine {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let bytes_per_token = self
-                .profiles
-                .get_or_load(model)
-                .ok()
-                .map(|p| p.bytes_per_token);
-            self.tuning
-                .save(key, results.clone(), now, bytes_per_token)?;
+            let mut all_results = results.clone();
+            if measures_ram {
+                let on_cpu = Placement {
+                    gpu_layers: 0,
+                    cpu_expert_layers: 0,
+                    ..placement
+                };
+                let request = BenchmarkRequest {
+                    placement: on_cpu,
+                    threads: vec![best_threads],
+                    ..request
+                };
+                all_results.extend(self.run_benchmark(&request, &mut cancel, 1, stages).await?);
+            }
+            let fits = matches!(plan.status, PlanStatus::Comfortable | PlanStatus::Tight);
+            self.tuning.save(
+                key,
+                Measurement {
+                    measured_at_unix: now,
+                    results: all_results,
+                    bytes_per_token: Some(plan.bytes_per_token),
+                    gpu_reads: plan.tiers.vram.map(|vram| GpuReads {
+                        vram_bytes: vram.bytes_per_token,
+                        ram_bytes: plan.tiers.ram.bytes_per_token,
+                    }),
+                    exceeded_memory: !fits || plan.requires_closing_apps,
+                },
+            )?;
         }
         Ok(ThreadBenchmark {
             best_threads,
             saved,
             results,
         })
+    }
+
+    // Measures the disk that holds `file` by reading parts of it, and saves the result
+    pub async fn benchmark_disk(&self, file: &Path) -> Result<DiskBenchmark, BenchmarkError> {
+        let (_slot, cancel) = self.claim_benchmark().await?;
+        let (file, disks, events) = (file.to_path_buf(), self.disks.clone(), self.events.clone());
+        spawn_blocking(move || {
+            let hardware = HardwareInfo::collect();
+            let disk = disk_for(&hardware.disks, &file).ok_or(BenchmarkError::DiskUnknown)?;
+            let speed = measure_disk(
+                &file,
+                hardware.memory.as_ref(),
+                || *cancel.borrow(),
+                |completed, total| {
+                    events(Event::BenchmarkProgress(&BenchmarkProgress {
+                        completed,
+                        total,
+                    }));
+                },
+            )?;
+            disks.save(disk, speed)?;
+            Ok(DiskBenchmark::new(disk, speed))
+        })
+        .await
+        .map_err(std::io::Error::other)?
     }
 
     // Measures what each backend would do with its own plan; never changes the active one
@@ -231,12 +302,12 @@ impl Engine {
 
         let active_plan = self.plan(model, None).await?;
         let candidate_plan = self
-            .plan_for(managed_backend(&candidate), model, None)
+            .plan_for(self.managed_backend(&candidate).await, model, None)
             .await?;
         // The same thread count for both, so only the backend differs
         let threads = active_plan.threads.unwrap_or(1);
         let request = |server: PathBuf, plan: &Plan| {
-            BenchmarkRequest::new(server, model, vec![threads], plan.gpu_layers)
+            BenchmarkRequest::new(server, model, vec![threads], Placement::from(plan))
         };
 
         let active_request = request(info.path.into(), &active_plan);
@@ -343,6 +414,7 @@ impl Engine {
         if self.benchmark.is_claimed() {
             return Err(RuntimeError::BenchmarkRunning);
         }
+        let flags = self.flags.get(Path::new(&backend.path)).await;
         self.lock.ensure()?;
         let started = self
             .runtime
@@ -353,6 +425,7 @@ impl Engine {
                     alias: name.map(str::to_owned),
                     ..LaunchConfig::from(&plan)
                 },
+                &flags,
                 Duration::from_secs(settings.health_timeout_secs),
             )
             .await;
@@ -531,11 +604,13 @@ impl Engine {
             );
         }
         let backend = self.plan_backend().await;
-        let tuning = self.tuning.clone();
-        let budget =
-            spawn_blocking(move || current_budget(&HardwareInfo::collect(), backend, &tuning))
-                .await
-                .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
+        let (tuning, disks) = (self.tuning.clone(), self.disks.clone());
+        let folder = self.library.dir().to_path_buf();
+        let budget = spawn_blocking(move || {
+            current_budget(&HardwareInfo::collect(), backend, &tuning, &disks, &folder)
+        })
+        .await
+        .map_err(|e| HfError::Io(std::io::Error::other(e)))??;
         Ok(hf::plan_quants(&info, quants, models, &budget, priority))
     }
 
@@ -706,12 +781,5 @@ async fn with_keyring<T: Send + 'static>(
         Err(_) => Err(RuntimeError::Keyring(
             "the keyring did not answer; it may be waiting to be unlocked".into(),
         )),
-    }
-}
-
-fn managed_backend(backend: &InstalledBackend) -> PlanBackend {
-    PlanBackend {
-        supports_gpu: backend.supports_gpu(),
-        key: Some(backend.key()),
     }
 }

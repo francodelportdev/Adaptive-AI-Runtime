@@ -172,6 +172,7 @@
     "status": {
       "comfortable": "Comfortable",
       "tight": "Tight",
+      "runsFromDisk": "Runs from disk",
       "exceedsRam": "Exceeds RAM",
       "doesNotFit": "Does not fit"
     },
@@ -225,7 +226,14 @@
       "threadsUnknown": "The number of physical cores is unknown, so the thread count is left to the runtime.",
       "backendWithoutGpu": "The active backend has no GPU support, so the model runs on the CPU. Install the {{variant}} variant in Settings to use your GPU.",
       "threadsMeasured": "Uses {{threads}} CPU threads, the fastest count measured on this computer ({{speed}} tok/s).",
-      "cpuPowerSaving": "The CPU is in a power-saving mode ({{setting}}), which can make replies much slower. Choose a performance mode in your system settings for full speed."
+      "cpuPowerSaving": "The CPU is in a power-saving mode ({{setting}}), which can make replies much slower. Choose a performance mode in your system settings for full speed.",
+      "expertsSplit": "Attention and other shared weights of all {{totalLayers}} layers are on the GPU, plus the experts of {{expertLayers}} layers within the {{vramBudget}} VRAM budget. The other experts run on the CPU, since each token uses only a few of them.",
+      "sharedPartlyOnGpu": "The shared weights of {{gpuLayers}} of {{totalLayers}} layers fit in the {{vramBudget}} VRAM budget; the rest runs on the CPU.",
+      "backendWithoutExpertPlacement": "This backend cannot place experts separately, so whole layers move to the GPU. A newer llama.cpp build would use the VRAM better.",
+      "runsFromDisk": "The experts do not all fit in memory: about {{ramExperts}} stay in RAM and {{diskExperts}} are read from disk when needed ({{disk}}). The system decides which ones stay in RAM.",
+      "diskSpeedMeasured": "Each token is expected to read {{perToken}} from disk ({{disk}}), measured at {{diskSpeed}}/s in random reads. This assumes tokens use all experts equally and that experts outside RAM are read every time.",
+      "diskSpeedUnknown": "Each token is expected to read {{perToken}} from disk ({{disk}}), whose speed was not measured yet. Expect slow replies.",
+      "contextLeavesRamForExperts": "Context set to {{contextSize}} tokens, the smallest recommended size: a larger KV cache would leave less RAM for the experts and read more from disk."
     },
     "errors": {
       "model": "The model file could not be read.",
@@ -235,13 +243,30 @@
       "task": "The planning was interrupted.",
       "unknown": "Could not plan how to run this model."
     },
-    "speedNote": "Speed is measured after the first reply, never estimated.",
+    "speedNote": "Speeds are estimates; the real one is shown after the first reply.",
     "tiles": {
       "gpuLayers": "GPU layers",
       "context": "Context",
       "threads": "Threads"
     },
-    "estimatedSpeed": "Estimated generation: ~{{speed}} tok/s, from your measured memory bandwidth ({{bytes}} of weights read per token)."
+    "disks": {
+      "ssd": "SSD",
+      "hdd": "HDD",
+      "unknown": "Disk"
+    },
+    "tiers": {
+      "title": "Where the weights are",
+      "estimate": "Estimated generation: ~{{speed}} tok/s",
+      "noEstimate": "No speed estimate: not every part used was measured",
+      "perToken": "({{value}} read per token)"
+    },
+    "usability": {
+      "interactive": "Interactive",
+      "usable": "Usable",
+      "slow": "Slow",
+      "batchOnly": "Batch only",
+      "reply": "a {{tokens}}-token reply takes ~{{time}}"
+    }
   },
   "runtime": {
     "states": {
@@ -431,7 +456,16 @@
       "backend": "No working backend was found. Check Settings.",
       "io": "A file could not be read or written.",
       "unknown": "Something went wrong.",
-      "timedOut": "The measurement took too long. This backend is very slow or does not work well on this computer."
+      "timedOut": "The measurement took too long. This backend is very slow or does not work well on this computer.",
+      "diskUnknown": "The disk that holds this file could not be identified.",
+      "fileTooSmall": "The file is too small to measure the disk. Use one of at least 256 MB.",
+      "cacheNotAvoided": "This disk cannot be measured reliably with this file, because the system would serve it from memory. Try a file larger than the free RAM."
+    },
+    "disk": {
+      "measure": "Measure disk",
+      "measureAgain": "Measure again",
+      "unmeasuredHint": "Measure this disk to estimate the speed. It only reads the model file and takes up to 20 seconds.",
+      "measuredHint": "The disk speed was measured on this computer."
     }
   },
   "localApi": {

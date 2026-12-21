@@ -2,6 +2,8 @@ mod budget;
 mod ggml;
 mod plan;
 mod profile;
+mod tiers;
+mod usability;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,15 +14,15 @@ use serde::Serialize;
 use serde::ser::SerializeStruct;
 
 use crate::backends;
-use crate::benchmark::{
-    BackendKey, MachineKey, MeasuredBandwidth, ModelKey, TuningKey, TuningStore,
-};
-use crate::hardware::HardwareInfo;
+use crate::benchmark::{BackendKey, DiskStore, MachineKey, ModelKey, TuningKey, TuningStore};
+use crate::hardware::{HardwareInfo, disk_for};
 use crate::model::{self, ModelError};
 
-pub use budget::{GpuBudget, MeasuredThreads, MemoryBudget};
+pub use budget::{DiskBudget, GpuBudget, MeasuredThreads, MemoryBudget};
 pub use plan::{DeviceMode, Plan, PlanStatus, plan_for_context, recommend};
 pub use profile::ModelProfile;
+pub use tiers::{Tier, Tiers};
+pub use usability::{Usability, UsabilityLevel};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RecommendError {
@@ -100,6 +102,8 @@ impl ProfileCache {
 #[derive(Debug, Clone)]
 pub struct PlanBackend {
     pub supports_gpu: bool,
+    // Whether it can keep experts on the CPU while the rest of their layer is on the GPU
+    pub places_experts: bool,
     // None when no backend was found
     pub key: Option<BackendKey>,
 }
@@ -107,6 +111,7 @@ pub struct PlanBackend {
 pub fn build_plan(
     cache: &ProfileCache,
     tuning: &TuningStore,
+    disks: &DiskStore,
     path: &Path,
     context: Option<u64>,
     backend: PlanBackend,
@@ -114,44 +119,45 @@ pub fn build_plan(
     let profile = cache.get_or_load(path)?;
     // Hardware is re-read every time because free RAM and VRAM change
     let hardware = HardwareInfo::collect();
-    let mut budget = MemoryBudget::from_hardware(&hardware)?;
-    budget.measured_threads = tuning_key(&hardware, backend.key.clone(), path)
+    let key = backend.key.clone();
+    let mut budget = current_budget(&hardware, backend, tuning, disks, path)?;
+    budget.measured_threads = tuning_key(&hardware, key, path)
         .and_then(|key| tuning.best(&key))
         .map(|best| MeasuredThreads {
             threads: best.threads,
             tokens_per_second: best.generation_tokens_per_second,
         });
-    budget.measured_bandwidth = measured_bandwidth(&hardware, backend.key.as_ref(), tuning);
-    if !backend.supports_gpu {
-        budget = budget.for_cpu_only_backend(backends::suggested_gpu_variant(&hardware.gpus));
-    }
     Ok(match context {
         Some(context) => plan_for_context(&profile, &budget, context),
         None => recommend(&profile, &budget),
     })
 }
 
-// What this machine can give a model now, for models that are not on disk yet
+// What this machine can give a model now. `location` is where the model is or would be saved
 pub fn current_budget(
     hardware: &HardwareInfo,
     backend: PlanBackend,
     tuning: &TuningStore,
+    disks: &DiskStore,
+    location: &Path,
 ) -> Result<MemoryBudget, RecommendError> {
     let mut budget = MemoryBudget::from_hardware(hardware)?;
-    budget.measured_bandwidth = measured_bandwidth(hardware, backend.key.as_ref(), tuning);
+    if let (Some(machine), Some(key)) = (MachineKey::from_hardware(hardware), &backend.key) {
+        budget.measured_bandwidth = tuning.bandwidth(&machine, key);
+        budget.vram_bandwidth = tuning.vram_bandwidth(&machine, key);
+    }
+    budget.expert_placement = backend.places_experts;
+    if let Some(disk) = disk_for(&hardware.disks, location) {
+        budget.disk = DiskBudget {
+            kind: disk.kind,
+            random_bytes_per_second: disks.get(disk).map(|s| s.random_bytes_per_second),
+        };
+    }
     Ok(if backend.supports_gpu {
         budget
     } else {
         budget.for_cpu_only_backend(backends::suggested_gpu_variant(&hardware.gpus))
     })
-}
-
-fn measured_bandwidth(
-    hardware: &HardwareInfo,
-    backend: Option<&BackendKey>,
-    tuning: &TuningStore,
-) -> Option<MeasuredBandwidth> {
-    tuning.bandwidth(&MachineKey::from_hardware(hardware)?, backend?)
 }
 
 pub fn tuning_key(

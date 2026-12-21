@@ -172,6 +172,7 @@
     "status": {
       "comfortable": "Holgado",
       "tight": "Ajustado",
+      "runsFromDisk": "Usa el disco",
       "exceedsRam": "Supera la RAM",
       "doesNotFit": "No cabe"
     },
@@ -225,7 +226,14 @@
       "threadsUnknown": "Se desconoce el número de núcleos físicos, así que el número de hilos queda en manos del runtime.",
       "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU.",
       "threadsMeasured": "Usa {{threads}} hilos de CPU, el número más rápido medido en este equipo ({{speed}} tok/s).",
-      "cpuPowerSaving": "La CPU está en un modo de ahorro de energía ({{setting}}), lo que puede hacer las respuestas mucho más lentas. Elige un modo de rendimiento en los ajustes del sistema para ir a toda velocidad."
+      "cpuPowerSaving": "La CPU está en un modo de ahorro de energía ({{setting}}), lo que puede hacer las respuestas mucho más lentas. Elige un modo de rendimiento en los ajustes del sistema para ir a toda velocidad.",
+      "expertsSplit": "La atención y los demás pesos compartidos de las {{totalLayers}} capas están en la GPU, más los expertos de {{expertLayers}} capas, dentro del presupuesto de {{vramBudget}} de VRAM. Los demás expertos se ejecutan en la CPU, ya que cada token usa solo unos pocos.",
+      "sharedPartlyOnGpu": "Los pesos compartidos de {{gpuLayers}} de {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM; el resto se ejecuta en la CPU.",
+      "backendWithoutExpertPlacement": "Este backend no puede ubicar los expertos por separado, así que pasan capas enteras a la GPU. Una versión más nueva de llama.cpp aprovecharía mejor la VRAM.",
+      "runsFromDisk": "No todos los expertos caben en memoria: unos {{ramExperts}} quedan en RAM y {{diskExperts}} se leen del disco cuando hacen falta ({{disk}}). El sistema decide cuáles quedan en RAM.",
+      "diskSpeedMeasured": "Se espera que cada token lea {{perToken}} del disco ({{disk}}), medido a {{diskSpeed}}/s en lecturas aleatorias. Se supone que los tokens usan todos los expertos por igual y que los que no están en RAM se leen cada vez.",
+      "diskSpeedUnknown": "Se espera que cada token lea {{perToken}} del disco ({{disk}}), cuya velocidad aún no se midió. Las respuestas serán lentas.",
+      "contextLeavesRamForExperts": "Contexto de {{contextSize}} tokens, el menor tamaño recomendado: una caché KV mayor dejaría menos RAM para los expertos y obligaría a leer más del disco."
     },
     "errors": {
       "model": "No se pudo leer el archivo del modelo.",
@@ -235,13 +243,30 @@
       "task": "La planificación se interrumpió.",
       "unknown": "No se pudo planificar cómo ejecutar este modelo."
     },
-    "speedNote": "La velocidad se mide tras la primera respuesta, nunca se estima.",
+    "speedNote": "Las velocidades son estimaciones; la real se muestra tras la primera respuesta.",
     "tiles": {
       "gpuLayers": "Capas GPU",
       "context": "Contexto",
       "threads": "Hilos"
     },
-    "estimatedSpeed": "Generación estimada: ~{{speed}} tok/s, a partir del ancho de banda de memoria medido ({{bytes}} de pesos leídos por token)."
+    "disks": {
+      "ssd": "SSD",
+      "hdd": "HDD",
+      "unknown": "Disco"
+    },
+    "tiers": {
+      "title": "Dónde están los pesos",
+      "estimate": "Generación estimada: ~{{speed}} tok/s",
+      "noEstimate": "Sin estimación de velocidad: falta medir alguna de las partes que se usan",
+      "perToken": "({{value}} leídos por token)"
+    },
+    "usability": {
+      "interactive": "Interactivo",
+      "usable": "Usable",
+      "slow": "Lento",
+      "batchOnly": "Solo por lotes",
+      "reply": "una respuesta de {{tokens}} tokens tarda ~{{time}}"
+    }
   },
   "runtime": {
     "states": {
@@ -431,7 +456,16 @@
       "backend": "No se encontró un backend que funcione. Revisa Ajustes.",
       "io": "No se pudo leer o escribir un archivo.",
       "unknown": "Algo salió mal.",
-      "timedOut": "La medición tardó demasiado. Este backend es muy lento o no funciona bien en este equipo."
+      "timedOut": "La medición tardó demasiado. Este backend es muy lento o no funciona bien en este equipo.",
+      "diskUnknown": "No se pudo identificar el disco que contiene este archivo.",
+      "fileTooSmall": "El archivo es demasiado pequeño para medir el disco. Usa uno de al menos 256 MB.",
+      "cacheNotAvoided": "Este disco no se puede medir de forma fiable con este archivo, porque el sistema lo leería de la memoria. Prueba con un archivo mayor que la RAM libre."
+    },
+    "disk": {
+      "measure": "Medir disco",
+      "measureAgain": "Medir de nuevo",
+      "unmeasuredHint": "Mide este disco para estimar la velocidad. Solo lee el archivo del modelo y tarda hasta 20 segundos.",
+      "measuredHint": "La velocidad del disco se midió en este equipo."
     }
   },
   "localApi": {

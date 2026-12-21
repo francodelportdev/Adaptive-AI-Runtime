@@ -1,8 +1,8 @@
 # Roadmap
 
-## Next
+## Done
 
-Tiered VRAM / RAM / disk placement for mixture-of-experts models, using llama.cpp flags.
+- [x] Tiered VRAM / RAM / disk placement for mixture-of-experts models, using llama.cpp flags ([placement.md](placement.md)). Not tested on a dedicated GPU yet.
 
 ## v0.1 release
 
