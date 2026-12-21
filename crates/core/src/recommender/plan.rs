@@ -5,6 +5,7 @@ use serde::Serialize;
 use super::budget::{GpuBudget, MIB, MemoryBudget};
 use super::profile::ModelProfile;
 use super::tiers::{Offload, Split, Tiers};
+use super::usability::Usability;
 use crate::hardware::DiskType;
 
 // Compute buffers (activations, scratch) allocated by the runtime on top of weights and
@@ -55,6 +56,8 @@ pub struct Plan {
     // From the bytes each tier reads per token and its measured speed; None when one of them was
     // not measured or the model does not run from memory as planned
     pub estimated_tokens_per_second: Option<f64>,
+    // Present whenever there is an estimate
+    pub usability: Option<Usability>,
     pub bytes_per_token: u64,
     pub requires_closing_apps: bool,
     pub weights_from_file_size: bool,
@@ -274,6 +277,9 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
         ));
     }
 
+    let runs = !matches!(status, PlanStatus::ExceedsRam | PlanStatus::DoesNotFit);
+    let estimated_tokens_per_second = runs.then(|| tiers.tokens_per_second()).flatten();
+
     Plan {
         status,
         device_mode,
@@ -284,12 +290,8 @@ pub fn plan_for_context(profile: &ModelProfile, budget: &MemoryBudget, context: 
         max_context_size: profile.max_context,
         threads,
         threads_measured: budget.measured_threads.is_some(),
-        estimated_tokens_per_second: (!matches!(
-            status,
-            PlanStatus::ExceedsRam | PlanStatus::DoesNotFit
-        ))
-        .then(|| tiers.tokens_per_second())
-        .flatten(),
+        estimated_tokens_per_second,
+        usability: estimated_tokens_per_second.map(Usability::from_speed),
         bytes_per_token: profile.bytes_per_token,
         requires_closing_apps,
         weights_from_file_size: profile.weights_from_file_size,
@@ -1120,9 +1122,13 @@ mod tests {
             Some(&Disk(DiskType::Ssd))
         );
 
+        let speed = plan.estimated_tokens_per_second.expect("estimate");
+        assert_eq!(plan.usability, Some(Usability::from_speed(speed)));
+
         budget.disk.random_bytes_per_second = None;
         let plan = recommend(&profile, &budget);
         assert_eq!(plan.estimated_tokens_per_second, None);
+        assert_eq!(plan.usability, None);
         assert!(has_reason(&plan, ReasonKey::DiskSpeedUnknown));
     }
 

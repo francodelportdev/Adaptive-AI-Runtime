@@ -56,6 +56,19 @@ Assumptions:
 - The embedding table is not counted when the output has its own tensor: only one row is read.
 - Reads from different tiers do not overlap in time, and computing takes no extra time.
 
+### Usability
+
+Every plan with an estimate has a `usability` label. The thresholds are constants in `recommender/usability.rs`.
+
+| Level | Estimated speed | Meaning |
+| --- | --- | --- |
+| Interactive | 5 tok/s or more | About as fast as most people read |
+| Usable | 2 to 5 tok/s | Slower than reading, but a chat is still possible |
+| Slow | 0.5 to 2 tok/s | Replies take minutes |
+| Batch only | Under 0.5 tok/s | Only for work left running unattended |
+
+`replySeconds` is the time to generate 200 tokens, without reading the prompt.
+
 ## Disk benchmark
 
 `adaptive-runtime bench-disk <file>`, or **Measure disk** in the plan. It reads parts of an existing file and writes nothing to it: up to 2 GB in order, then up to 256 blocks of 4 MB in random order, one at a time, for at most 10 seconds each. The result is kept per device in `disk-speeds.json`.

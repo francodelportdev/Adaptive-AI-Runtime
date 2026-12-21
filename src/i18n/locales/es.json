@@ -259,6 +259,13 @@
       "estimate": "Generación estimada: ~{{speed}} tok/s",
       "noEstimate": "Sin estimación de velocidad: falta medir alguna de las partes que se usan",
       "perToken": "({{value}} leídos por token)"
+    },
+    "usability": {
+      "interactive": "Interactivo",
+      "usable": "Usable",
+      "slow": "Lento",
+      "batchOnly": "Solo por lotes",
+      "reply": "una respuesta de {{tokens}} tokens tarda ~{{time}}"
     }
   },
   "runtime": {

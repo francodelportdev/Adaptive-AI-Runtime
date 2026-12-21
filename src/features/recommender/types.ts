@@ -78,6 +78,14 @@ export interface Tiers {
   diskType: DiskType;
 }
 
+export type UsabilityLevel = "interactive" | "usable" | "slow" | "batchOnly";
+
+export interface Usability {
+  level: UsabilityLevel;
+  replyTokens: number;
+  replySeconds: number;
+}
+
 export interface Plan {
   status: PlanStatus;
   deviceMode: DeviceMode;
@@ -92,6 +100,8 @@ export interface Plan {
   threadsMeasured: boolean;
   // From the measured speed of every tier in use; null when one was not measured
   estimatedTokensPerSecond: number | null;
+  // Present whenever there is an estimate
+  usability: Usability | null;
   // Weights read per generated token: less than the file for mixture-of-experts models
   bytesPerToken: number;
   requiresClosingApps: boolean;

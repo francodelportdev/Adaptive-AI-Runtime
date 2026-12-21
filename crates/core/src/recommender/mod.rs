@@ -3,6 +3,7 @@ mod ggml;
 mod plan;
 mod profile;
 mod tiers;
+mod usability;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ pub use budget::{DiskBudget, GpuBudget, MeasuredThreads, MemoryBudget};
 pub use plan::{DeviceMode, Plan, PlanStatus, plan_for_context, recommend};
 pub use profile::ModelProfile;
 pub use tiers::{Tier, Tiers};
+pub use usability::{Usability, UsabilityLevel};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RecommendError {

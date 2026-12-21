@@ -259,6 +259,13 @@
       "estimate": "Estimated generation: ~{{speed}} tok/s",
       "noEstimate": "No speed estimate: not every part used was measured",
       "perToken": "({{value}} read per token)"
+    },
+    "usability": {
+      "interactive": "Interactive",
+      "usable": "Usable",
+      "slow": "Slow",
+      "batchOnly": "Batch only",
+      "reply": "a {{tokens}}-token reply takes ~{{time}}"
     }
   },
   "runtime": {

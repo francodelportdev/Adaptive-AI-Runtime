@@ -45,3 +45,14 @@ export function formatTokensShort(tokens: number, locale: string): string {
 export function formatSpeed(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
 }
+
+// Rounded to whole seconds or minutes, e.g. 330 -> "6 min"
+export function formatDuration(seconds: number, locale: string): string {
+  const inMinutes = seconds >= 60;
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: inMinutes ? "minute" : "second",
+    unitDisplay: "short",
+    maximumFractionDigits: 0,
+  }).format(inMinutes ? seconds / 60 : seconds);
+}

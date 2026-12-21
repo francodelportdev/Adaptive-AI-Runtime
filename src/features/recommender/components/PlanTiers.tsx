@@ -5,6 +5,7 @@ import { useBenchmark } from "../../benchmark/BenchmarkProvider";
 import { BenchmarkStatus } from "../../benchmark/components/BenchmarkStatus";
 import { useRuntime } from "../../runtime/RuntimeProvider";
 import type { Plan } from "../types";
+import { UsabilityLabel } from "./UsabilityLabel";
 
 const TIER_COLORS = { vram: "bg-accent", ram: "bg-weights", disk: "bg-tight" } as const;
 
@@ -28,12 +29,13 @@ export function PlanTiers({ plan, modelPath }: { plan: Plan; modelPath: string }
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <span className="font-semibold">{t("recommendation.tiers.title")}</span>
-        <span className="text-xs text-muted">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           {plan.estimatedTokensPerSecond === null
             ? t("recommendation.tiers.noEstimate")
             : t("recommendation.tiers.estimate", { speed: formatSpeed(plan.estimatedTokensPerSecond, locale) })}
+          {plan.usability && <UsabilityLabel usability={plan.usability} />}
         </span>
       </div>
       <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-track">

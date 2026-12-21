@@ -1,5 +1,5 @@
 import type { Tone } from "../../components/tones";
-import type { PlanStatus } from "./types";
+import type { PlanStatus, UsabilityLevel } from "./types";
 
 export const PLAN_STATUS_TONES: Record<PlanStatus, Tone> = {
   comfortable: "accent",
@@ -7,4 +7,11 @@ export const PLAN_STATUS_TONES: Record<PlanStatus, Tone> = {
   runsFromDisk: "tight",
   exceedsRam: "danger",
   doesNotFit: "danger",
+};
+
+export const USABILITY_TONES: Record<UsabilityLevel, Tone> = {
+  interactive: "accent",
+  usable: "info",
+  slow: "tight",
+  batchOnly: "danger",
 };
