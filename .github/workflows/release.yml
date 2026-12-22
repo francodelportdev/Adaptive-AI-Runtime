@@ -5,35 +5,74 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  linux:
-    # The oldest supported runner, so the packages work on older distributions too
-    runs-on: ubuntu-22.04
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported runner, so the Linux packages work on older distributions too
+          - platform: linux
+            os: ubuntu-22.04
+            bundles: appimage,deb,rpm
+          - platform: windows
+            os: windows-latest
+            bundles: nsis,msi
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - name: Check that the tag matches the version
+        id: version
         run: |
           version=$(jq -r .version src-tauri/tauri.conf.json)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Install system libraries
+        if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev patchelf xdg-utils
       - uses: dtolnay/rust-toolchain@stable
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Also builds the CLI (beforeBundleCommand), which the packages ship next to the app
+      - run: bun run tauri build --bundles ${{ matrix.bundles }}
+      - name: Collect the installers with release names
+        run: scripts/collect-release-assets.sh ${{ matrix.platform }} ${{ steps.version.outputs.version }} dist
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Adaptive AI Runtime ${{ github.ref_name }}
-          releaseBody: See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md).
-          releaseDraft: true
-          tauriScript: bun run tauri
-          args: --bundles appimage,deb,rpm
+          name: installers-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: dist
+          merge-multiple: true
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          sed "s/VERSION/$version/g" .github/release-notes.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft \
+            --title "Adaptive AI Runtime $GITHUB_REF_NAME" \
+            --notes-file notes.md
