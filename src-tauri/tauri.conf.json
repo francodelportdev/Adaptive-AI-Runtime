@@ -68,15 +68,40 @@
     "homepage": "https://github.com/francodelportdev/Adaptive-AI-Runtime",
     "linux": {
       "deb": {
+        "section": "utils",
+        "depends": [
+          "libsoup-3.0-0",
+          "libdbus-1-3"
+        ],
+        "recommends": [
+          "gnome-keyring | kwalletmanager | keepassxc"
+        ],
         "files": {
-          "/usr/bin/adaptive-runtime": "../target/release/adaptive-runtime"
+          "/usr/bin/adaptive-runtime": "../target/release/adaptive-runtime",
+          "/usr/share/metainfo/com.francodelport.adaptive-ai-runtime.metainfo.xml": "linux/com.francodelport.adaptive-ai-runtime.metainfo.xml"
         }
       },
       "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "libsoup3",
+          "dbus-libs"
+        ],
+        "recommends": [
+          "gnome-keyring"
+        ],
         "files": {
-          "/usr/bin/adaptive-runtime": "../target/release/adaptive-runtime"
+          "/usr/bin/adaptive-runtime": "../target/release/adaptive-runtime",
+          "/usr/share/metainfo/com.francodelport.adaptive-ai-runtime.metainfo.xml": "linux/com.francodelport.adaptive-ai-runtime.metainfo.xml"
         }
+      },
+      "appimage": {
+        "bundleMediaFramework": false
       }
-    }
+    },
+    "publisher": "francodelportdev",
+    "copyright": "Copyright (c) 2026 francodelportdev. MIT License.",
+    "licenseFile": "../LICENSE"
   }
 }

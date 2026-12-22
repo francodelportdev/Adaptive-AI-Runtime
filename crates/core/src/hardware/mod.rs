@@ -3,6 +3,8 @@ mod gpu;
 mod memory;
 mod power;
 mod storage;
+// Only Linux exposes hardware details through sysfs
+#[cfg(target_os = "linux")]
 mod sysfs;
 
 use serde::Serialize;
