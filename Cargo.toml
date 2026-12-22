@@ -1,6 +1,8 @@
 [workspace]
 members = ["crates/core", "crates/server", "crates/cli", "src-tauri"]
 resolver = "3"
+# Built separately with cargo-fuzz on nightly
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"
