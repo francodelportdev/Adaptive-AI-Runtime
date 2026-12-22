@@ -148,7 +148,7 @@ async fn refuses_network_addresses_without_a_key() {
         host: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         port: 0,
         api_key: api_key.map(str::to_owned),
-        cors_origins: vec![],
+        ..ServerConfig::default()
     };
     for key in [None, Some(""), Some("  ")] {
         let result = LocalServer::start(Arc::clone(&setup.engine), exposed(key)).await;
@@ -202,11 +202,14 @@ async fn loads_the_model_and_passes_streams_through() {
     assert_eq!(status["state"], "ready");
     assert_eq!(status["model"]["id"], "tiny-model");
     assert_eq!(status["plan"]["status"], "comfortable");
-    assert_eq!(status["backend"]["path"], FAKE_SERVER);
+    // Responses show the home folder as ~ by default
+    let backend = adaptive_runtime_core::privacy::Redactor::new().text(FAKE_SERVER);
+    assert_eq!(status["backend"]["path"], backend.as_str());
 
     let (_, status) = json_of(
         client
             .post(url(&server, "/v1/runtime/unload"))
+            .json(&json!({}))
             .send()
             .await
             .expect("send"),
@@ -395,4 +398,125 @@ async fn allows_only_configured_origins() {
         .expect("send");
     assert_eq!(allowed(&response), None);
     setup.finish(server).await;
+}
+
+#[tokio::test]
+async fn refuses_rebinding_and_cross_site_requests() {
+    let setup = Setup::new("guard").await;
+    let server = setup.serve(None).await;
+    let client = reqwest::Client::new();
+    let code = |response: reqwest::Response| async move {
+        let (status, body) = json_of(response).await;
+        (
+            status,
+            body["error"]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        )
+    };
+
+    // DNS rebinding: an attacker's name resolved to 127.0.0.1
+    let rebound = client
+        .get(url(&server, "/v1/models"))
+        .header("Host", format!("attacker.example:{}", server.addr().port()))
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(
+        code(rebound).await,
+        (StatusCode::FORBIDDEN, "invalid_host".into())
+    );
+    let localhost = client
+        .get(url(&server, "/v1/models"))
+        .header("Host", format!("localhost:{}", server.addr().port()))
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(localhost.status(), StatusCode::OK);
+
+    // A page's "simple" POST skips the CORS preflight: text/plain, or no body at all
+    let text = client
+        .post(url(&server, "/v1/chat/completions"))
+        .header("Content-Type", "text/plain")
+        .body(r#"{"model": "tiny-model", "messages": []}"#)
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(
+        code(text).await,
+        (StatusCode::UNSUPPORTED_MEDIA_TYPE, "json_required".into())
+    );
+    let empty = client
+        .post(url(&server, "/v1/runtime/unload"))
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(empty.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let foreign = client
+        .post(url(&server, "/v1/runtime/unload"))
+        .header("Origin", "http://evil.example")
+        .json(&json!({}))
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(
+        code(foreign).await,
+        (StatusCode::FORBIDDEN, "origin_not_allowed".into())
+    );
+
+    let huge = client
+        .post(url(&server, "/v1/chat/completions"))
+        .json(&json!({ "model": "tiny-model", "messages": [{ "role": "user", "content": "x".repeat(3 << 20) }] }))
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(huge.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    setup.finish(server).await;
+}
+
+#[tokio::test]
+async fn hides_the_home_folder_unless_asked() {
+    let Some(home) = std::env::var_os("HOME").filter(|h| h.len() > 1) else {
+        return;
+    };
+    let setup = Setup::new("redact").await;
+    // A model inside the home folder, registered from there
+    let dir = PathBuf::from(&home).join(format!(".adaptive-redact-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("home-model.gguf");
+    std::fs::write(&file, gguf(1, 64)).expect("model");
+    setup.engine.add_model(&file).expect("add");
+    let client = reqwest::Client::new();
+    let home = home.to_string_lossy().into_owned();
+
+    for show_paths in [false, true] {
+        let config = ServerConfig {
+            port: 0,
+            show_paths,
+            ..ServerConfig::default()
+        };
+        let server = LocalServer::start(Arc::clone(&setup.engine), config)
+            .await
+            .expect("server");
+        let (status, body) = json_of(
+            client
+                .post(url(&server, "/v1/runtime/load"))
+                .json(&json!({ "model": "home-model" }))
+                .send()
+                .await
+                .expect("send"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let text = body.to_string();
+        assert_eq!(text.contains(&home), show_paths, "{text}");
+        if !show_paths {
+            assert!(text.contains("~/.adaptive-redact-test-"), "{text}");
+        }
+        server.stop().await;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    setup.engine.stop().await;
+    let _ = std::fs::remove_dir_all(&setup.root);
 }

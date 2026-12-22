@@ -20,7 +20,7 @@ pub use locator::{
 };
 pub use lock::ProcessLock;
 pub use logs::LogLine;
-pub use manager::{LoadedModel, RuntimeManager, RuntimeState, RuntimeStatus};
+pub use manager::{Endpoint, LoadedModel, RuntimeManager, RuntimeState, RuntimeStatus};
 pub use placement::{Flags, Placement, Tool};
 pub use secrets::{Keyring, SecretStore};
 pub use settings::{LocalApiConfig, LocalApiSettings, RuntimeSettings, SettingsState};

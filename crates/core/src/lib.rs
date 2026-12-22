@@ -8,6 +8,7 @@ pub mod library;
 mod migration;
 pub mod model;
 mod paths;
+pub mod privacy;
 pub mod recommender;
 pub mod runtime;
 

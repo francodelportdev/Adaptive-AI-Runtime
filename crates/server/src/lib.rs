@@ -1,4 +1,5 @@
 mod error;
+mod guard;
 mod routes;
 mod state;
 
@@ -9,7 +10,7 @@ use std::time::Duration;
 use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::runtime::RuntimeError;
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -25,6 +26,8 @@ use state::ApiState;
 
 pub const DEFAULT_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 pub const DEFAULT_PORT: u16 = 8765;
+// Chat requests carry the whole conversation; anything larger is refused unread
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 // Open streams may keep connections busy; after this they are cut
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
@@ -35,6 +38,8 @@ pub struct ServerConfig {
     pub api_key: Option<String>,
     // Browser origins allowed to call the API; none disables CORS
     pub cors_origins: Vec<String>,
+    // Full paths and device names in responses; by default the home folder shows as ~
+    pub show_paths: bool,
 }
 
 impl Default for ServerConfig {
@@ -44,6 +49,7 @@ impl Default for ServerConfig {
             port: DEFAULT_PORT,
             api_key: None,
             cors_origins: Vec::new(),
+            show_paths: false,
         }
     }
 }
@@ -151,7 +157,7 @@ pub fn router(engine: Arc<Engine>, config: &ServerConfig) -> Result<Router, Serv
         .connect_timeout(Duration::from_secs(5))
         .no_proxy()
         .build()?;
-    let state = Arc::new(ApiState::new(engine, client));
+    let state = Arc::new(ApiState::new(engine, client, config.show_paths));
     let key: Option<Arc<str>> = config.api_key().map(Arc::from);
 
     let mut router = Router::new()
@@ -164,7 +170,12 @@ pub fn router(engine: Arc<Engine>, config: &ServerConfig) -> Result<Router, Serv
         .route("/v1/runtime/status", get(routes::status))
         .fallback(routes::fallback)
         .with_state(state)
-        .layer(middleware::from_fn_with_state(key, authorize));
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn_with_state(key.clone(), authorize))
+        .layer(middleware::from_fn_with_state(
+            guard::Guard::new(config.host, key.is_some(), &config.cors_origins),
+            guard::check,
+        ));
     if !config.cors_origins.is_empty() {
         router = router.layer(cors(&config.cors_origins)?);
     }

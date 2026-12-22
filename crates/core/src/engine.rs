@@ -27,7 +27,7 @@ use crate::recommender::{
     build_plan, current_budget, plan_with_summary, recommend, size_limits, tuning_key,
 };
 use crate::runtime::{
-    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, FlagCache, Keyring, LOCALHOST,
+    BackendInfo, BackendSource, ChatEvent, ChatMessage, DeviceCache, Endpoint, FlagCache, Keyring,
     LaunchConfig, LocalApiSettings, LogLine, Placement, ProcessLock, RuntimeError, RuntimeManager,
     RuntimeStatus, SecretStore, SettingsState, locate, stream_chat, unmanaged_path,
 };
@@ -113,6 +113,7 @@ impl Engine {
         events: EventHandler,
         tokio: tokio::runtime::Handle,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        paths.create_private()?;
         Ok(Self {
             settings: Arc::new(SettingsState::load(paths)),
             secrets: Arc::new(Keyring::LOCAL_API_KEY),
@@ -518,10 +519,9 @@ impl Engine {
         self.lock.unpin(running);
     }
 
-    // Base URL of the running llama-server, only reachable from this machine
-    pub async fn server_url(&self) -> Result<String, RuntimeError> {
-        let port = self.runtime.ready_port().await?;
-        Ok(format!("http://{LOCALHOST}:{port}"))
+    // The running llama-server, only reachable from this machine and only with its key
+    pub async fn server_endpoint(&self) -> Result<Endpoint, RuntimeError> {
+        self.runtime.endpoint().await
     }
 
     pub fn models(&self) -> Vec<ModelEntry> {

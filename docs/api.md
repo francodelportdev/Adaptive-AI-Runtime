@@ -47,6 +47,19 @@ Ids come from the file name, lowercased: `Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.ggu
 - Any other address requires an API key; without one the server refuses to start.
 - When a key is set, every request must send `Authorization: Bearer <key>`.
 - CORS is off unless you allow origins with `--cors-origin`.
+- The `Host` header must name this computer (`localhost`, `127.0.0.1`, `[::1]`) or the address the
+  API listens on; otherwise the request gets 403 `invalid_host`. This blocks DNS rebinding, where a
+  web page points its own domain at 127.0.0.1. Listening on every interface (`0.0.0.0`) with a key
+  accepts any name, since the key protects it.
+- Requests that carry an `Origin` header, which browsers add to cross-site requests, are refused
+  with 403 `origin_not_allowed` unless that origin was allowed with `--cors-origin`.
+- Every POST must send `Content-Type: application/json` (415 `json_required` otherwise), so a web
+  page cannot trigger a load, unload or chat with a form or a text/plain request.
+- Request bodies are limited to 2 MB. No endpoint takes a file path: models are named by id.
+- Responses show your home folder as `~` and hide disk encryption ids. Start the server with
+  `--show-paths` for full paths; error messages always hide the home folder.
+- llama-server, which the API starts behind it, requires a random key created for each launch,
+  so web pages cannot reach it directly on its own port.
 
 ## Endpoints
 
@@ -57,7 +70,7 @@ Ids come from the file name, lowercased: `Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.ggu
 | GET | `/v1/runtime/hardware` | Detected CPU, memory, GPUs, disks and power mode |
 | GET | `/v1/runtime/plan?model=<id>&context=<n>` | How the model would run; `context` is optional |
 | POST | `/v1/runtime/load` | Load `{"model": "<id>", "context": <n>}`; `context` is optional |
-| POST | `/v1/runtime/unload` | Stop the loaded model |
+| POST | `/v1/runtime/unload` | Stop the loaded model; send an empty JSON object `{}` |
 | GET | `/v1/runtime/status` | State, loaded model, its plan and the backend |
 
 The plan's `tiers` give the weights kept in VRAM, RAM and disk, the bytes each one reads per token
@@ -102,8 +115,8 @@ curl -N $BASE/chat/completions -H 'Content-Type: application/json' -d '{
 }'
 
 curl -X POST $BASE/runtime/load -H 'Content-Type: application/json' -d '{"model": "'$MODEL'", "context": 8192}'
+curl -X POST $BASE/runtime/unload -H 'Content-Type: application/json' -d '{}'
 curl $BASE/runtime/status
-curl -X POST $BASE/runtime/unload
 ```
 
 With a key, add `-H "Authorization: Bearer $KEY"` to each request.

@@ -3,11 +3,12 @@ use std::io::{self, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use adaptive_runtime_core::benchmark::{DiskBenchmark, ThreadBenchmark};
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{HfError, QuantPriority};
+use adaptive_runtime_core::privacy::Redactor;
 use adaptive_runtime_core::recommender::Plan;
 use adaptive_runtime_core::{AppPaths, Engine, Event};
 use adaptive_runtime_server::{DEFAULT_HOST, DEFAULT_PORT, LocalServer, ServerConfig};
@@ -20,6 +21,17 @@ use tokio::runtime::Runtime;
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    /// Print full paths and device names; by default the home folder shows as ~ and disk
+    /// encryption ids are hidden, so the output can be shared
+    #[arg(long, global = true)]
+    show_paths: bool,
+}
+
+// Set once in main; None prints everything as is
+static REDACTOR: OnceLock<Option<Redactor>> = OnceLock::new();
+
+fn redactor() -> Option<&'static Redactor> {
+    REDACTOR.get().and_then(Option::as_ref)
 }
 
 #[derive(Debug, Subcommand)]
@@ -130,16 +142,22 @@ impl From<Priority> for QuantPriority {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    let cli = Cli::parse();
+    let _ = REDACTOR.set((!cli.show_paths).then(Redactor::new));
+    match run(cli.command, cli.show_paths) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: {error}");
+            let error = error.to_string();
+            eprintln!(
+                "error: {}",
+                redactor().map_or(error.clone(), |r| r.text(&error))
+            );
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(command: Command) -> Result<(), Box<dyn Error>> {
+fn run(command: Command, show_paths: bool) -> Result<(), Box<dyn Error>> {
     match command {
         Command::Hardware => print_json(&HardwareInfo::collect()),
         Command::Plan { model, context } => print_json(&plan(&model, context)?),
@@ -155,6 +173,7 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
             port,
             api_key,
             cors_origins,
+            show_paths,
         }),
         Command::Hf { command, token } => hf(command, token),
         Command::Models { command } => {
@@ -289,7 +308,11 @@ fn plan(model: &Path, context: Option<u64>) -> Result<Plan, Box<dyn Error>> {
 }
 
 fn print_json(value: &impl Serialize) -> Result<(), Box<dyn Error>> {
-    let json = serde_json::to_string_pretty(value)?;
+    let mut value = serde_json::to_value(value)?;
+    if let Some(redactor) = redactor() {
+        redactor.json(&mut value);
+    }
+    let json = serde_json::to_string_pretty(&value)?;
     match writeln!(io::stdout(), "{json}") {
         // The reader closed early, e.g. `| head`
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The outputs below include file paths, which may contain your user name. Edit them out if you prefer. Never paste API keys or Hugging Face tokens.
+        The `adaptive-runtime` commands below show your home folder as `~` and hide disk encryption ids, so their output is safe to paste as is. The app's Hardware page and logs show full paths: check them before pasting. Never paste API keys or Hugging Face tokens.
   - type: textarea
     id: what
     attributes:
