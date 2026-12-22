@@ -230,7 +230,35 @@ fn unpack(archive: &Path, target: &Path) -> io::Result<()> {
             .map_err(io::Error::other)
     } else {
         tar::Archive::new(GzDecoder::new(file)).unpack(target)
+    }?;
+    check_links(target, &target.canonicalize()?)
+}
+
+// Both crates write symlinks with any target; one pointing outside would later be followed
+// when marking the server executable or moving libraries
+fn check_links(dir: &Path, root: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            let inside = path
+                .canonicalize()
+                .is_ok_and(|target| target.starts_with(root));
+            if !inside {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "link {} points outside the archive",
+                        entry.file_name().display()
+                    ),
+                ));
+            }
+        } else if kind.is_dir() {
+            check_links(&path, root)?;
+        }
     }
+    Ok(())
 }
 
 fn skip_single_folder(dir: PathBuf) -> io::Result<PathBuf> {
@@ -433,6 +461,58 @@ mod tests {
                 Err(BackendError::ExtractionFailed { .. })
             ));
         }
+    }
+
+    #[cfg(unix)]
+    fn tar_with_link(path: &Path, link: &str, target: &str) {
+        let encoder = GzEncoder::new(File::create(path).expect("file"), Compression::fast());
+        let mut tar = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(1);
+        header.set_mode(0o644);
+        tar.append_data(&mut header, format!("b1/{BINARY_NAME}"), &b"x"[..])
+            .expect("add");
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        tar.append_link(&mut header, format!("b1/{link}"), target)
+            .expect("link");
+        tar.into_inner().and_then(GzEncoder::finish).expect("tar");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_links_that_leave_the_archive() {
+        let temp = TempDir::new("links");
+        let outside = temp.0.join("outside.txt");
+        fs::write(&outside, b"keep").expect("write");
+        let outside = outside.to_string_lossy().into_owned();
+        for (i, target) in [
+            outside.as_str(),
+            "../../outside.txt",
+            "/etc/passwd",
+            "missing",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let archive = temp.0.join(format!("bad{i}.tar.gz"));
+            tar_with_link(&archive, "libllama.so", target);
+            assert!(
+                matches!(
+                    unpack_all(&[archive], &temp.0.join(format!("files{i}"))),
+                    Err(BackendError::ExtractionFailed { .. })
+                ),
+                "{target}"
+            );
+        }
+
+        // Versioned libraries link to their neighbours
+        let archive = temp.0.join("good.tar.gz");
+        tar_with_link(&archive, "libllama.so", BINARY_NAME);
+        let files = temp.0.join("good");
+        assert!(unpack_all(&[archive], &files).is_ok());
+        assert!(files.join("libllama.so").is_symlink());
     }
 
     #[test]
