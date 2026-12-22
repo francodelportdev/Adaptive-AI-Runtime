@@ -31,8 +31,8 @@ impl AppPaths {
         self.data.join("backends")
     }
 
-    // Creates the app's folders readable only by this user: they hold the settings, chat
-    // history in the webview storage and the list of model files
+    // Creates the app's folders readable only by this user: they hold the settings, the
+    // webview storage and the list of model files
     pub fn create_private(&self) -> io::Result<()> {
         for dir in [&self.config, &self.data, &self.local_data] {
             fs::create_dir_all(dir)?;
