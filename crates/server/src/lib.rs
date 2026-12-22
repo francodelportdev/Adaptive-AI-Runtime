@@ -31,7 +31,7 @@ const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 // Open streams may keep connections busy; after this they are cut
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ServerConfig {
     pub host: IpAddr,
     pub port: u16,
@@ -40,6 +40,19 @@ pub struct ServerConfig {
     pub cors_origins: Vec<String>,
     // Full paths and device names in responses; by default the home folder shows as ~
     pub show_paths: bool,
+}
+
+// The key never appears in logs or panic messages
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<hidden>"))
+            .field("cors_origins", &self.cors_origins)
+            .field("show_paths", &self.show_paths)
+            .finish()
+    }
 }
 
 impl Default for ServerConfig {
@@ -213,4 +226,20 @@ async fn authorize(State(key): State<Option<Arc<str>>>, request: Request, next: 
 // Takes the same time wherever the first difference is
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_hides_the_key() {
+        let config = ServerConfig {
+            api_key: Some("sk-very-secret".into()),
+            ..ServerConfig::default()
+        };
+        let printed = format!("{config:?}");
+        assert!(!printed.contains("sk-very-secret"), "{printed}");
+        assert!(printed.contains("<hidden>"));
+    }
 }
