@@ -16,7 +16,13 @@ From the command line:
 adaptive-runtime serve                    # http://127.0.0.1:8765/v1
 adaptive-runtime serve --port 9000 --cors-origin http://localhost:3000
 ADAPTIVE_RUNTIME_API_KEY=secret adaptive-runtime serve --host 0.0.0.0
+pass show local-api | adaptive-runtime serve --host 0.0.0.0 --api-key-stdin
+adaptive-runtime serve --host 0.0.0.0 --saved-api-key   # the key saved in the app
 ```
+
+The key comes from `ADAPTIVE_RUNTIME_API_KEY`, the first line of stdin (`--api-key-stdin`) or the
+app's keyring entry (`--saved-api-key`). It is never taken as an argument, which every user on the
+machine can see in the process list: `--api-key <value>` is refused with an error.
 
 Or in the app: **Settings → Local API**. The app always listens on 127.0.0.1.
 The app keeps its API key in the system keyring (Secret Service on Linux, Credential Manager on
