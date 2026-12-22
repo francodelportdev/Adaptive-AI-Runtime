@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IS_MAC } from "../lib/platform";
 import { PAGE_IDS, type PageId } from "../pages/types";
-import { PageIcon } from "./icons";
+import { LogoIcon, PageIcon } from "./icons";
 import { Tooltip } from "./Tooltip";
 
 interface SidebarProps {
@@ -38,7 +38,8 @@ export function Sidebar({ activePage, onNavigate, collapsed, onToggle, footer }:
         collapsed ? "w-15 px-3" : "w-58 overflow-y-auto px-3.5"
       }`}
     >
-      <div className={`flex pb-2 ${collapsed ? "" : "justify-end"}`}>
+      <div className={`flex items-center pb-2 ${collapsed ? "" : "justify-between pl-2.5"}`}>
+        {!collapsed && <LogoIcon size={24} />}
         {collapsed ? <Tooltip label={toggleLabel}>{toggle}</Tooltip> : toggle}
       </div>
       <nav aria-label={t("nav.label")} className="flex flex-col gap-1">
