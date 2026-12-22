@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../target/release/adaptive-runtime.exe": "adaptive-runtime.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "languages": [
+          "English",
+          "Spanish"
+        ],
+        "installerHooks": "windows/hooks.nsh"
+      },
+      "wix": {
+        "language": [
+          "en-US",
+          "es-ES"
+        ]
+      }
+    }
+  }
+}
