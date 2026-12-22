@@ -417,7 +417,14 @@ mod tests {
     fn refuses_secrets_given_as_arguments() {
         for args in [
             vec!["adaptive-runtime", "serve", "--api-key", "sk-secret"],
-            vec!["adaptive-runtime", "hf", "search", "q", "--token", "hf_secret"],
+            vec![
+                "adaptive-runtime",
+                "hf",
+                "search",
+                "q",
+                "--token",
+                "hf_secret",
+            ],
         ] {
             let cli = Cli::try_parse_from(args).expect("parse");
             let error = run(cli.command, false).expect_err("refused").to_string();
