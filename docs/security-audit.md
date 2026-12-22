@@ -26,6 +26,7 @@ M6, M7, M8 and L2 were fixed in a follow-up on the same branch.
 | Secrets in git history | gitleaks 8.30.1 over all 97 commits, and over the working tree | No leaks |
 | `.gitignore` | Read | Added `.env*`, keys, `*.gguf`, fuzz outputs |
 | Rust advisories | `cargo audit` | 4 "unmaintained" warnings, no vulnerability (L6) |
+| New advisories, later | `cargo audit` | `serde_json` 1.0.154: RUSTSEC-2026-0649, -0650 (stack overflow on untrusted input), -0659; `serde`, `serde_core`, `serde_derive` 1.0.229 yanked. Updated to `serde_json` 1.0.157 and `serde*` 1.0.230; 0 vulnerabilities |
 | Licenses, bans, sources | `cargo deny check licenses bans sources` | OK |
 | npm advisories | `bun audit` (104 packages) | No vulnerabilities |
 | GGUF parser | cargo-fuzz, `gguf_local` and `gguf_remote`, 10 minutes each (3.49M and 1.82M runs) on the earlier run's corpus, 1 GB memory and 5 s time limits | One stack overflow (H3), fixed; no crash, leak, OOM or timeout after the fix |
