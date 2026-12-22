@@ -10,6 +10,9 @@ const SUPPORTED_VERSIONS: [u32; 2] = [2, 3];
 const MAX_STRING_LEN: u64 = 64 * 1024 * 1024;
 const MAX_COUNT: u64 = 10_000_000;
 const MAX_DIMS: u32 = 8;
+// llama.cpp writes flat arrays; each nested one costs stack, so a crafted file could abort the
+// whole process with a few MB of one-item arrays
+const MAX_ARRAY_DEPTH: u32 = 4;
 // Arrays longer than this keep only their length (e.g. tokenizer vocab)
 const MAX_STORED_ARRAY_LEN: u64 = 64;
 
@@ -144,6 +147,7 @@ impl GgufHeader {
 pub fn read_header<R: Read>(reader: R) -> Result<GgufHeader, ModelError> {
     let mut r = GgufReader {
         inner: BufReader::new(reader),
+        depth: 0,
     };
 
     let mut magic = [0u8; 4];
@@ -199,6 +203,8 @@ pub fn read_header<R: Read>(reader: R) -> Result<GgufHeader, ModelError> {
 
 struct GgufReader<R> {
     inner: BufReader<R>,
+    // Arrays open around the value being read
+    depth: u32,
 }
 
 impl<R: Read> GgufReader<R> {
@@ -272,6 +278,18 @@ impl<R: Read> GgufReader<R> {
     }
 
     fn array(&mut self) -> Result<MetadataValue, ModelError> {
+        if self.depth >= MAX_ARRAY_DEPTH {
+            return Err(ModelError::Corrupt(format!(
+                "arrays nested more than {MAX_ARRAY_DEPTH} deep"
+            )));
+        }
+        self.depth += 1;
+        let array = self.array_items();
+        self.depth -= 1;
+        array
+    }
+
+    fn array_items(&mut self) -> Result<MetadataValue, ModelError> {
         let item_type = ValueType::from_id(self.u32()?)?;
         let len = self.u64()?;
 
@@ -603,5 +621,38 @@ mod tests {
         let mut bytes = GgufBuilder::new(3).build();
         bytes[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
         assert!(matches!(parse(bytes), Err(ModelError::Corrupt(_))));
+    }
+
+    // A header of nested one-item arrays, `depth` deep
+    fn nested_arrays(depth: usize) -> Vec<u8> {
+        let mut bytes = b"GGUF".to_vec();
+        bytes.extend(3u32.to_le_bytes());
+        bytes.extend(0u64.to_le_bytes());
+        bytes.extend(1u64.to_le_bytes());
+        bytes.extend(1u64.to_le_bytes());
+        bytes.push(b'k');
+        bytes.extend(9u32.to_le_bytes());
+        for _ in 0..depth {
+            bytes.extend(9u32.to_le_bytes());
+            bytes.extend(1u64.to_le_bytes());
+        }
+        bytes.extend(4u32.to_le_bytes());
+        bytes.extend(1u64.to_le_bytes());
+        bytes.extend(7u32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn deep_nesting_does_not_overflow_the_stack() {
+        // About 2.4 MB, well under the 96 MB read for a remote header; parsed on a thread
+        // with a small stack, like the blocking pool that analyzes remote files
+        let bytes = nested_arrays(200_000);
+        let result = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || parse(bytes).map(|_| ()))
+            .expect("thread")
+            .join()
+            .expect("no panic");
+        assert!(matches!(result, Err(ModelError::Corrupt(_))), "{result:?}");
     }
 }
