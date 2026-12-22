@@ -14,8 +14,10 @@ by default, and models and backends downloaded from Hugging Face and GitHub.
 | --- | --- | --- | --- | --- |
 | Critical | 0 | 0 | 0 | 0 |
 | High | 3 | 3 | 0 | 0 |
-| Medium | 8 | 5 | 0 | 3 |
-| Low | 8 | 2 | 2 | 4 |
+| Medium | 8 | 8 | 0 | 0 |
+| Low | 8 | 3 | 2 | 3 |
+
+M6, M7, M8 and L2 were fixed in a follow-up on the same branch.
 
 ## What was checked and how
 
@@ -105,7 +107,7 @@ None.
   remote code and call every IPC command.
 - **Fix:** strict CSP (`'self'` only, `connect-src` limited to IPC, no objects, frames or forms),
   a separate dev CSP for Vite, and `freezePrototype`. Capabilities were already minimal
-  (`core:default`, window controls, `opener:default`, `dialog:allow-open`; no fs, shell or http),
+  (`core:default`, window controls, `opener:default`; no fs, shell, http or, since M8, dialog),
   and devtools are off in release builds (the `devtools` feature is not enabled).
 
 ### M4. Discarding a download with a crafted id deleted other downloads — fixed
@@ -128,29 +130,41 @@ None.
   escaping links fail the install. Relative links between versioned libraries still work.
 - **Tests:** `refuses_links_that_leave_the_archive` (fails without the fix).
 
-### M6. Backends without a published digest are installed unverified — open
+### M6. Backends without a published digest were installed unverified — fixed
 
-- **Location:** `crates/core/src/backends/install.rs`, `check_download`.
+- **Location:** `crates/core/src/backends/mod.rs` (`BackendsState::install`),
+  `src/features/backends/BackendsProvider.tsx`.
 - **Impact:** the SHA-256 is checked before extraction when GitHub publishes a digest. Without
-  one, the archive is trusted on HTTPS alone and only marked `checksum_verified: false`.
-- **Fix:** see issue draft.
+  one, the archive was trusted on HTTPS alone and only marked `checksum_verified: false`.
+- **Fix:** core refuses such a build with `BackendError::Unverified` unless the caller passes
+  `allow_unverified`. The app asks first, in a dialog that says the build cannot be verified and
+  will run as a program; installed builds without a verified checksum show an "Unverified" badge.
+- **Tests:** `refuses_unverifiable_builds_unless_confirmed`.
 
-### M7. Secrets accepted as command-line arguments — open
+### M7. Secrets were accepted as command-line arguments — fixed
 
-- **Location:** `crates/cli/src/main.rs`, `--api-key` and `hf --token`.
-- **Impact:** both also read `ADAPTIVE_RUNTIME_API_KEY` and `HF_TOKEN` (values hidden in
-  `--help`), but a value given as an argument is visible to every local user in the process list
+- **Location:** `crates/cli/src/main.rs`, `serve --api-key` and `hf --token`.
+- **Impact:** a value given as an argument is visible to every local user in the process list
   and stays in shell history.
-- **Fix:** see issue draft.
+- **Fix:** the API key comes from `ADAPTIVE_RUNTIME_API_KEY`, `--api-key-stdin` or the app's
+  keyring entry (`--saved-api-key`); the HF token from `HF_TOKEN`, `--token-stdin` or the keyring.
+  `--api-key <value>` and `--token <value>` are hidden and fail with an error that names the safe
+  options, without echoing the value. Documented in `docs/api.md` and `docs/huggingface.md`.
+- **Tests:** `refuses_secrets_given_as_arguments`.
 
-### M8. IPC commands take any path, including the backend to run — open
+### M8. IPC commands took any path, including the backend to run — fixed
 
-- **Location:** `src-tauri/src/commands.rs`: `set_backend_path`, `analyze_model`,
-  `benchmark_disk`, `start_runtime`.
-- **Impact:** by design these take files the user picked in a dialog, but nothing ties the path to
-  that choice. If script were ever injected into the window, `set_backend_path` would run any
-  executable. M3 makes injection much harder; this would close the rest.
-- **Fix:** see issue draft.
+- **Location:** `src-tauri/src/commands.rs`, new `src-tauri/src/picked.rs`.
+- **Impact:** nothing tied a path to the user's choice. If script were ever injected into the
+  window, `set_backend_path` would run any executable, and other commands would read any file.
+- **Fix:** the native dialog now opens on the Rust side (`pick_model_file`,
+  `pick_backend_file`), which remembers the chosen files for the session and returns an id.
+  `set_backend_path` and `analyze_model` accept only an id picked for that purpose (a model pick
+  is never accepted as the server). `analyze_library_model`, `recommend_plan`, `evaluate_plan`,
+  `start_runtime`, `benchmark_threads`, `benchmark_disk` and `compare_backend` accept only a
+  path the user picked this session or a model already in the library, compared after
+  resolving links. The webview lost its dialog permission.
+- **Tests:** `picked::tests::accepts_only_picked_files_of_the_right_kind`.
 
 ## Low
 
@@ -165,10 +179,18 @@ None.
 - **Tests:** `the_token_never_follows_a_redirect_to_another_host` covers both the redirect to the
   CDN (another port and another host name) and direct requests to other hosts.
 
-### L2. No request timeouts on the local API — open
+### L2. No request timeouts on the local API — fixed
 
-Slow clients can keep connections open. Local only, and chat streams are long by nature. See
-issue draft.
+- **Location:** `crates/server/src/lib.rs`, new `crates/server/src/serve.rs`.
+- **Impact:** `axum::serve` sets no header timeout, so a client could hold connections open
+  forever, half-sent or silent.
+- **Fix:** a small accept loop configures hyper directly. Defaults, documented in `docs/api.md`:
+  idle connection 60 s (only between requests, so model loads and streams are not cut), request
+  headers 10 s, request body 30 s (408 `body_timeout`), response start 30 min (408).
+- **Tests:** `closes_slow_and_stalled_connections`: half-sent headers, a silent connection, an
+  idle kept-alive connection and a stalled body are closed, while a model load longer than the
+  idle limit completes. The 30-minute response limit is `tower-http`'s `TimeoutLayer` and is not
+  exercised by a test.
 
 ### L3. `opener:default` allows more than the app needs — open
 
@@ -238,25 +260,6 @@ weekly: gitleaks over the whole history (checksum-verified download), `cargo aud
 `cargo deny check` (advisories, licenses, bans, sources; `deny.toml`) and `bun audit`.
 
 ## Issue drafts
-
-### [M6] Refuse or warn on backends without a published digest
-Backend archives without a GitHub digest install unverified. Either refuse them, or require an
-explicit confirmation in the app and `--allow-unverified` in the CLI, and show the state in the
-backends list. Location: `backends/install.rs` `check_download`.
-
-### [M7] Stop taking secrets as CLI arguments
-`--api-key` and `hf --token` take the secret as an argument. Read them only from
-`ADAPTIVE_RUNTIME_API_KEY` / `HF_TOKEN`, stdin (`--api-key-stdin`) or the keyring, and print an
-error that points to those when a value is given on the command line.
-
-### [M8] Tie path-taking IPC commands to user-chosen files
-Have the dialog selection go through a Rust command that remembers the chosen paths, and accept
-only those (or files in the app folders) in `set_backend_path`, `analyze_model`,
-`benchmark_disk`, `start_runtime`.
-
-### [L2] Add request timeouts to the local API
-Add a header-read timeout and an idle timeout for non-streaming routes (e.g. `tower-http`
-`TimeoutLayer`), leaving chat streams open while they produce tokens.
 
 ### [L3] Narrow the opener permission
 Replace `opener:default` with `opener:allow-open-url` scoped to `https://*`.
