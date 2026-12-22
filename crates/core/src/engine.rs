@@ -984,8 +984,11 @@ impl Engine {
         &self,
         variant: String,
         activate: bool,
+        allow_unverified: bool,
     ) -> Result<Registry, BackendError> {
-        self.backends.install(variant, activate).await
+        self.backends
+            .install(variant, activate, allow_unverified)
+            .await
     }
 
     pub fn cancel_backend_install(&self) {

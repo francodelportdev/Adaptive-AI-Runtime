@@ -181,7 +181,14 @@ impl BackendsState {
     }
 
     // Without `activate` the backend in use stays the same
-    pub async fn install(&self, variant: String, activate: bool) -> Result<Registry, BackendError> {
+    // A build without a published checksum installs only when `allow_unverified` says the user
+    // accepted that it cannot be verified
+    pub async fn install(
+        &self,
+        variant: String,
+        activate: bool,
+        allow_unverified: bool,
+    ) -> Result<Registry, BackendError> {
         let (_slot, mut cancel) = self.claim_install()?;
         let release = tokio::select! {
             release = self.latest_release(false) => release?,
@@ -192,6 +199,10 @@ impl BackendsState {
             .iter()
             .find(|v| v.backend.to_string() == variant)
             .ok_or(BackendError::NoMatchingAsset(variant))?;
+        let verifiable = selected.assets.iter().all(|a| a.sha256().is_some());
+        if !verifiable && !allow_unverified {
+            return Err(BackendError::Unverified(selected.backend.to_string()));
+        }
 
         let id = format!("b{build}-{}", selected.backend);
         let already_installed = self
@@ -310,6 +321,37 @@ mod tests {
         assert!(matches!(state.claim_install(), Err(BackendError::Busy)));
         drop(slot);
         assert!(state.claim_install().is_ok());
+    }
+
+    #[tokio::test]
+    async fn refuses_unverifiable_builds_unless_confirmed() {
+        let mut release = super::release::fixtures::binaries_release();
+        for asset in &mut release.assets {
+            asset.digest = None;
+            // Never reached: the check comes before any download
+            asset.url = "http://127.0.0.1:9/unreachable".into();
+        }
+        let Ok((_, variants)) = platform_variants(&release) else {
+            return;
+        };
+        let Some(variant) = variants.first() else {
+            return;
+        };
+        let state = state();
+        *state.release.lock().await = Some((Instant::now(), release.clone()));
+        let name = variant.backend.to_string();
+
+        let refused = state.install(name.clone(), false, false).await;
+        assert!(
+            matches!(refused, Err(BackendError::Unverified(_))),
+            "{refused:?}"
+        );
+        // Confirmed, it goes on to the download, which fails here
+        let confirmed = state.install(name, false, true).await;
+        assert!(
+            matches!(confirmed, Err(BackendError::Network(_))),
+            "{confirmed:?}"
+        );
     }
 
     #[test]

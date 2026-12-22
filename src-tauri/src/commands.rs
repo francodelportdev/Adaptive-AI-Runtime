@@ -108,8 +108,11 @@ pub async fn install_backend(
     engine: State<'_, Arc<Engine>>,
     variant: String,
     activate: bool,
+    allow_unverified: bool,
 ) -> Result<Registry, BackendError> {
-    engine.install_backend(variant, activate).await
+    engine
+        .install_backend(variant, activate, allow_unverified)
+        .await
 }
 
 #[tauri::command]

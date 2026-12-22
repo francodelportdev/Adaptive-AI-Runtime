@@ -512,7 +512,8 @@
       "inUse": "Este backend está ejecutando un modelo. Detenlo primero.",
       "notInstalled": "Este backend no está instalado.",
       "io": "No se pudo leer o escribir un archivo.",
-      "unknown": "Algo salió mal."
+      "unknown": "Algo salió mal.",
+      "unverified": "Esta compilación no tiene suma de verificación publicada y no se puede verificar. Confirma para instalarla de todos modos."
     },
     "customPath": {
       "title": "Se usa un llama-server personalizado",
@@ -531,6 +532,13 @@
       "sycl": "Puede necesitar el entorno oneAPI de Intel, que esta aplicación no instala.",
       "openvino": "Puede necesitar el entorno OpenVINO y los controladores de Intel, que esta aplicación no instala.",
       "opencl": "Puede necesitar el controlador OpenCL del fabricante de la GPU, que esta aplicación no instala."
+    },
+    "unverifiedBadge": "Sin verificar",
+    "unverifiedConfirm": {
+      "title": "¿Instalar una compilación sin verificar?",
+      "body": "llama.cpp no publicó una suma de verificación para {{variant}}, así que la app no puede comprobar que la descarga sea el archivo que publicó el proyecto. Se ejecutará en tu computadora como un programa.",
+      "badge": "Quedará marcada como \"Sin verificar\" en tus backends instalados.",
+      "confirm": "Instalar sin verificar"
     }
   },
   "benchmark": {

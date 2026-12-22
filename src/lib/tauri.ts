@@ -43,7 +43,7 @@ export interface Commands {
   evaluate_plan: { args: { modelPath: string; contextSize: number }; result: Plan };
   get_backend_catalog: { args: { refresh: boolean }; result: BackendCatalog };
   get_installed_backends: { args: undefined; result: BackendRegistry };
-  install_backend: { args: { variant: string; activate: boolean }; result: BackendRegistry };
+  install_backend: { args: { variant: string; activate: boolean; allowUnverified: boolean }; result: BackendRegistry };
   cancel_backend_install: { args: undefined; result: null };
   set_active_backend: { args: { id: string }; result: BackendRegistry };
   uninstall_backend: { args: { id: string }; result: BackendRegistry };

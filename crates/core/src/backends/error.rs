@@ -11,6 +11,10 @@ pub enum BackendError {
     NoMatchingAsset(String),
     #[error("checksum mismatch for {0}")]
     ChecksumMismatch(String),
+    #[error(
+        "{0} has no published checksum, so it cannot be verified; confirm to install it anyway"
+    )]
+    Unverified(String),
     #[error("could not extract {name}: {reason}")]
     ExtractionFailed { name: String, reason: String },
     #[error("the installed build does not work: {0}")]
@@ -40,6 +44,7 @@ impl BackendError {
             Self::RateLimited => "rateLimited",
             Self::NoMatchingAsset(_) => "noMatchingAsset",
             Self::ChecksumMismatch(_) => "checksumMismatch",
+            Self::Unverified(_) => "unverified",
             Self::ExtractionFailed { .. } => "extractionFailed",
             Self::ValidationFailed(_) => "validationFailed",
             Self::Cancelled => "cancelled",

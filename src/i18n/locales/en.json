@@ -512,7 +512,8 @@
       "inUse": "This backend is running a model. Stop it first.",
       "notInstalled": "This backend is not installed.",
       "io": "A file could not be read or written.",
-      "unknown": "Something went wrong."
+      "unknown": "Something went wrong.",
+      "unverified": "This build has no published checksum and cannot be verified. Confirm to install it anyway."
     },
     "customPath": {
       "title": "Custom llama-server in use",
@@ -531,6 +532,13 @@
       "sycl": "May need Intel's oneAPI runtime, which this app does not install.",
       "openvino": "May need Intel's OpenVINO runtime and drivers, which this app does not install.",
       "opencl": "May need the GPU vendor's OpenCL driver, which this app does not install."
+    },
+    "unverifiedBadge": "Unverified",
+    "unverifiedConfirm": {
+      "title": "Install an unverified build?",
+      "body": "llama.cpp did not publish a checksum for {{variant}}, so the app cannot check that the download is the file the project released. It will run on your computer as a program.",
+      "badge": "It will be marked \"Unverified\" in your installed backends.",
+      "confirm": "Install without verification"
     }
   },
   "benchmark": {
