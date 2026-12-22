@@ -39,6 +39,15 @@ export function RecommendationText({ recommendation }: { recommendation: Recomme
     <div className="flex flex-col gap-1">
       <p className="text-text-soft">{reason}</p>
       {tradeoffText && <p className="font-medium text-text">{tradeoffText}</p>}
+      {(recommendation.quality === "low" || recommendation.quality === "veryLow") && (
+        <p className="font-medium text-tight">
+          {t("hf.qualityWarning", {
+            quant,
+            tier: t(`hf.quality.${recommendation.quality}.label`).toLocaleLowerCase(locale),
+            note: t(`hf.quality.${recommendation.quality}.note`),
+          })}
+        </p>
+      )}
     </div>
   );
 }

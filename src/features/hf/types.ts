@@ -134,6 +134,8 @@ export interface RepoPlans {
   smallContextOnly: number | null;
   // Every file failed in a way llama.cpp cannot load
   incompatible: boolean;
+  // Set when only quants below this tier fit, so nothing is recommended as balanced
+  balancedFloor: QualityTier | null;
 }
 
 export const QUANT_PRIORITIES = ["speed", "balanced", "quality", "context"] as const;
@@ -157,6 +159,7 @@ export interface Tradeoff {
 
 export interface Recommendation {
   quant: string;
+  quality: QualityTier;
   status: PlanStatus;
   rule: Rule;
   tradeoff: Tradeoff | null;

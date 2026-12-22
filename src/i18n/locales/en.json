@@ -863,7 +863,9 @@
       "title": "Not compatible with llama.cpp",
       "detail": "None of this repo's files can be loaded: they are not GGUF, use an unsupported GGUF version, or a quantization llama.cpp no longer supports. They may need a different engine."
     },
-    "smallContextOnly": "Only fits with a {{tokens}} context, too small for most uses. Close other apps or pick a smaller model."
+    "smallContextOnly": "Only fits with a {{tokens}} context, too small for most uses. Close other apps or pick a smaller model.",
+    "qualityWarning": "{{quant}} is {{tier}} quality: {{note}}. Expect clearly worse answers than with a 4-bit or larger file.",
+    "belowFloor": "Only quantizations below {{floor}} quality fit, and Balanced does not go lower for a model this size. Choose Speed to see the fastest one and what it gives up."
   },
   "common": {
     "cancel": "Cancel"

@@ -7,6 +7,11 @@ import { UsabilityLabel } from "../../recommender/components/UsabilityLabel";
 import { PLAN_STATUS_TONES } from "../../recommender/statusTones";
 import type { QuantPlan } from "../types";
 
+// Below this window width size and quality move under the quant name, so the table never
+// needs to scroll sideways
+const WIDE = "max-[1199px]:hidden";
+const NARROW = "min-[1200px]:hidden";
+
 interface QuantTableProps {
   quants: QuantPlan[];
   recommended: string | null;
@@ -30,8 +35,8 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
       <thead>
         <tr className="text-label tracking-[0.08em] text-muted uppercase">
           <th scope="col" className="px-3 font-semibold">{t("hf.table.quant")}</th>
-          <th scope="col" className="px-3 font-semibold">{t("hf.table.size")}</th>
-          <th scope="col" className="px-3 font-semibold">{t("hf.table.quality")}</th>
+          <th scope="col" className={`px-3 font-semibold ${WIDE}`}>{t("hf.table.size")}</th>
+          <th scope="col" className={`px-3 font-semibold ${WIDE}`}>{t("hf.table.quality")}</th>
           <th scope="col" className="px-3 font-semibold">{t("hf.table.plan")}</th>
           {showSpeed && (
             <th scope="col" className="px-3 font-semibold">
@@ -58,16 +63,25 @@ export function QuantTable({ quants, recommended, downloaded, paused, busy, band
               >
                 <span className="flex flex-col items-start gap-1.5">
                   {quant.quant}
+                  {/* Narrow windows fold size and quality in here instead of their own columns */}
+                  <span className={`flex flex-col gap-0.5 font-normal ${NARROW}`}>
+                    <span>
+                      {formatBytes(quant.sizeBytes, locale)}
+                      {quant.fileCount > 1 && ` · ${t("hf.parts", { count: quant.fileCount })}`}
+                    </span>
+                    <span className="font-medium">{t(`hf.quality.${quant.quality}.label`)}</span>
+                    <span className="text-muted">{t(`hf.quality.${quant.quality}.note`)}</span>
+                  </span>
                   {isRecommended && <Badge label={t("hf.recommended")} tone="accent" />}
                 </span>
               </th>
-              <td className={`${cell} border-y tabular-nums text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
+              <td className={`${cell} ${WIDE} border-y tabular-nums text-xs ${isRecommended ? "border-accent" : "border-transparent"}`}>
                 {formatBytes(quant.sizeBytes, locale)}
                 {quant.fileCount > 1 && (
                   <span className="block text-muted">{t("hf.parts", { count: quant.fileCount })}</span>
                 )}
               </td>
-              <td className={`${cell} border-y ${isRecommended ? "border-accent" : "border-transparent"}`}>
+              <td className={`${cell} ${WIDE} border-y ${isRecommended ? "border-accent" : "border-transparent"}`}>
                 <span className="block text-xs font-medium">{t(`hf.quality.${quant.quality}.label`)}</span>
                 <span className="block text-xs text-muted">{t(`hf.quality.${quant.quality}.note`)}</span>
               </td>

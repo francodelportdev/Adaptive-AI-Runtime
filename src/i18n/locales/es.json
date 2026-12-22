@@ -863,7 +863,9 @@
       "title": "No compatible con llama.cpp",
       "detail": "Ningún archivo de este repositorio se puede cargar: no son GGUF, usan una versión de GGUF no soportada o una cuantización que llama.cpp ya no admite. Pueden necesitar otro motor."
     },
-    "smallContextOnly": "Solo cabe con un contexto de {{tokens}}, demasiado pequeño para la mayoría de usos. Cierra otras apps o elige un modelo más pequeño."
+    "smallContextOnly": "Solo cabe con un contexto de {{tokens}}, demasiado pequeño para la mayoría de usos. Cierra otras apps o elige un modelo más pequeño.",
+    "qualityWarning": "{{quant}} tiene calidad {{tier}}: {{note}}. Espera respuestas claramente peores que con un archivo de 4 bits o más.",
+    "belowFloor": "Solo caben cuantizaciones por debajo de la calidad {{floor}}, y Equilibrio no baja más para un modelo de este tamaño. Elige Velocidad para ver la más rápida y lo que sacrifica."
   },
   "common": {
     "cancel": "Cancelar"
