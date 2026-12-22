@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { pickModelFile } from "../../lib/pickModelFile";
-import { getErrorMessage, invokeCommand } from "../../lib/tauri";
+import { getErrorMessage, invokeCommand, type PickedFile } from "../../lib/tauri";
 import { MODEL_ERROR_KINDS, type ModelAnalysis, type ModelError, type ModelErrorKind } from "./types";
 
 type AnalysisError = { kind: ModelErrorKind | "unknown"; message: string | null };
@@ -31,12 +31,12 @@ export function useModelAnalysis(): ModelAnalysisState {
   const [error, setError] = useState<AnalysisError | null>(null);
   const requestId = useRef(0);
 
-  const analyzePath = useCallback(async (path: string) => {
+  const run = useCallback(async (analyze: () => Promise<ModelAnalysis>) => {
     const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      const analysis = await invokeCommand("analyze_model", { path });
+      const analysis = await analyze();
       if (id === requestId.current) setData(analysis);
     } catch (err: unknown) {
       if (id === requestId.current) {
@@ -55,16 +55,22 @@ export function useModelAnalysis(): ModelAnalysisState {
     setLoading(false);
   }, []);
 
+  // Library models are accepted by path; anything else must come from the dialog
+  const analyzePath = useCallback(
+    (path: string) => run(() => invokeCommand("analyze_library_model", { modelPath: path })),
+    [run],
+  );
+
   const selectAndAnalyze = useCallback(async () => {
-    let path: string | null;
+    let picked: PickedFile | null;
     try {
-      path = await pickModelFile();
+      picked = await pickModelFile();
     } catch (err: unknown) {
       setError(toAnalysisError(err));
       return;
     }
-    if (path !== null) await analyzePath(path);
-  }, [analyzePath]);
+    if (picked !== null) await run(() => invokeCommand("analyze_model", { fileId: picked.id }));
+  }, [run]);
 
   return { data, loading, error, selectAndAnalyze, analyzePath, clear };
 }

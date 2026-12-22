@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { invokeCommand } from "../../lib/tauri";
+import { invokeCommand, type PickedFile } from "../../lib/tauri";
 import { type RuntimeErrorInfo, toRuntimeError } from "./errors";
 import type { BackendInfo, LogLine, RuntimeStatus } from "./types";
 
@@ -23,7 +23,7 @@ interface RuntimeContextValue {
   // Set in Settings; overrides managed backends even when it does not work
   customPath: string | null;
   refreshBackend: () => void;
-  setBackendPath: (path: string | null) => Promise<RuntimeErrorInfo | null>;
+  setBackendPath: (file: PickedFile | null) => Promise<RuntimeErrorInfo | null>;
   start: (modelPath: string, contextSize: number) => Promise<RuntimeErrorInfo | null>;
   stop: () => Promise<void>;
 }
@@ -62,16 +62,16 @@ export function RuntimeProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshBackend]);
 
-  const setBackendPath = useCallback(async (path: string | null) => {
+  const setBackendPath = useCallback(async (file: PickedFile | null) => {
     try {
-      const info = await invokeCommand("set_backend_path", { path });
+      const info = await invokeCommand("set_backend_path", { fileId: file?.id ?? null });
       setBackend({ status: "found", info });
-      setCustomPath(path);
+      setCustomPath(file?.path ?? null);
       return null;
     } catch (err: unknown) {
       const error = toRuntimeError(err);
       // A rejected custom path is not saved, so the previous backend still applies
-      if (path === null) {
+      if (file === null) {
         setBackend({ status: "missing", error });
         setCustomPath(await invokeCommand("get_custom_backend_path"));
       }

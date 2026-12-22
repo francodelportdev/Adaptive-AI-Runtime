@@ -1,5 +1,6 @@
 mod commands;
 mod local_api;
+mod picked;
 
 use std::sync::Arc;
 
@@ -33,6 +34,7 @@ pub fn run() {
             let local_api = LocalApi::new(Arc::clone(&engine));
             app.manage(engine);
             app.manage(local_api);
+            app.manage(picked::PickedFiles::default());
             // Starts the API if the user left it on; failures show in Settings
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -45,6 +47,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_hardware_info,
             commands::analyze_model,
+            commands::analyze_library_model,
+            commands::pick_model_file,
+            commands::pick_backend_file,
             commands::recommend_plan,
             commands::evaluate_plan,
             commands::get_backend_catalog,

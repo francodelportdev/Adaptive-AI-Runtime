@@ -19,11 +19,13 @@ use adaptive_runtime_core::runtime::{
 use adaptive_runtime_core::{Engine, MachineSummary, ModelOverview};
 use adaptive_runtime_server::LocalApiSettings;
 use serde::Serialize;
-use tauri::State;
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::local_api::{LocalApi, LocalApiError, LocalApiStatus};
+use crate::picked::{FileKind, PickedFile, PickedFiles};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +43,23 @@ pub async fn get_hardware_info() -> Result<HardwareInfo, CommandError> {
 }
 
 #[tauri::command]
-pub async fn analyze_model(path: PathBuf) -> Result<ModelAnalysis, ModelError> {
+pub async fn analyze_model(
+    picked: State<'_, PickedFiles>,
+    file_id: String,
+) -> Result<ModelAnalysis, ModelError> {
+    let path = picked.resolve(FileKind::Model, &file_id)?;
+    spawn_blocking(move || model::analyze(&path))
+        .await
+        .map_err(|e| ModelError::Task(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn analyze_library_model(
+    engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
+    model_path: String,
+) -> Result<ModelAnalysis, ModelError> {
+    let path = allowed_model(&engine, &picked, &model_path)?;
     spawn_blocking(move || model::analyze(&path))
         .await
         .map_err(|e| ModelError::Task(e.to_string()))?
@@ -50,19 +68,25 @@ pub async fn analyze_model(path: PathBuf) -> Result<ModelAnalysis, ModelError> {
 #[tauri::command]
 pub async fn recommend_plan(
     engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
     model_path: String,
 ) -> Result<Plan, RecommendError> {
-    engine.recommend_plan(Path::new(&model_path)).await
+    let model = allowed_model(&engine, &picked, &model_path).map_err(ModelError::from)?;
+    engine.recommend_plan(&model).await
 }
 
 #[tauri::command]
 pub async fn evaluate_plan(
     engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
     model_path: String,
     context_size: u64,
 ) -> Result<Plan, RecommendError> {
     engine
-        .evaluate_plan(Path::new(&model_path), context_size)
+        .evaluate_plan(
+            &allowed_model(&engine, &picked, &model_path).map_err(ModelError::from)?,
+            context_size,
+        )
         .await
 }
 
@@ -112,26 +136,32 @@ pub async fn uninstall_backend(
 #[tauri::command]
 pub async fn benchmark_threads(
     engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
     model_path: String,
 ) -> Result<ThreadBenchmark, BenchmarkError> {
-    engine.benchmark_threads(Path::new(&model_path), None).await
+    let model = allowed_model(&engine, &picked, &model_path)?;
+    engine.benchmark_threads(&model, None).await
 }
 
 #[tauri::command]
 pub async fn benchmark_disk(
     engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
     file_path: String,
 ) -> Result<DiskBenchmark, BenchmarkError> {
-    engine.benchmark_disk(Path::new(&file_path)).await
+    let file = allowed_model(&engine, &picked, &file_path)?;
+    engine.benchmark_disk(&file).await
 }
 
 #[tauri::command]
 pub async fn compare_backend(
     engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
     id: String,
     model_path: String,
 ) -> Result<BackendComparison, BenchmarkError> {
-    engine.compare_backend(&id, Path::new(&model_path)).await
+    let model = allowed_model(&engine, &picked, &model_path)?;
+    engine.compare_backend(&id, &model).await
 }
 
 #[tauri::command]
@@ -154,18 +184,25 @@ pub fn get_custom_backend_path(
 #[tauri::command]
 pub async fn set_backend_path(
     engine: State<'_, Arc<Engine>>,
-    path: Option<PathBuf>,
+    picked: State<'_, PickedFiles>,
+    file_id: Option<String>,
 ) -> Result<BackendInfo, RuntimeError> {
+    // Chooses what gets executed: only a file picked for this purpose, never a raw path
+    let path = file_id
+        .map(|id| picked.resolve(FileKind::Backend, &id))
+        .transpose()?;
     engine.set_backend_path(path).await
 }
 
 #[tauri::command]
 pub async fn start_runtime(
     engine: State<'_, Arc<Engine>>,
+    picked: State<'_, PickedFiles>,
     model_path: String,
     context_size: u64,
 ) -> Result<RuntimeStatus, RuntimeError> {
-    engine.start(Path::new(&model_path), context_size).await
+    let model = allowed_model(&engine, &picked, &model_path)?;
+    engine.start(&model, context_size).await
 }
 
 #[tauri::command]
@@ -345,4 +382,57 @@ pub fn set_quant_priority(
     priority: QuantPriority,
 ) -> Result<(), RuntimeError> {
     engine.set_quant_priority(priority)
+}
+
+// Model paths from the webview: picked in a dialog this session, or already in the library
+fn allowed_model(
+    engine: &Engine,
+    picked: &PickedFiles,
+    path: &str,
+) -> Result<PathBuf, std::io::Error> {
+    let library = engine.models();
+    picked.check_model(Path::new(path), library.iter().map(|m| m.path.as_path()))
+}
+
+// The native dialog runs on the Rust side, so only what the user chose there is remembered
+async fn pick(
+    app: AppHandle,
+    picked: &PickedFiles,
+    kind: FileKind,
+) -> Result<Option<PickedFile>, CommandError> {
+    let error = |e: String| CommandError { message: e };
+    let chosen = spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        let dialog = match kind {
+            FileKind::Model => dialog.add_filter("GGUF", &["gguf"]),
+            FileKind::Backend => dialog,
+        };
+        dialog.blocking_pick_file()
+    })
+    .await
+    .map_err(|e| error(e.to_string()))?;
+    let Some(chosen) = chosen else {
+        return Ok(None);
+    };
+    let path = chosen.into_path().map_err(|e| error(e.to_string()))?;
+    picked
+        .remember(kind, path)
+        .map(Some)
+        .map_err(|e| error(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn pick_model_file(
+    app: AppHandle,
+    picked: State<'_, PickedFiles>,
+) -> Result<Option<PickedFile>, CommandError> {
+    pick(app, &picked, FileKind::Model).await
+}
+
+#[tauri::command]
+pub async fn pick_backend_file(
+    app: AppHandle,
+    picked: State<'_, PickedFiles>,
+) -> Result<Option<PickedFile>, CommandError> {
+    pick(app, &picked, FileKind::Backend).await
 }
