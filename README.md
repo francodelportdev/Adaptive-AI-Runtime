@@ -47,15 +47,29 @@ The interface is in English and Spanish.
 
 ## Install
 
-Download the file for your system from [Releases](https://github.com/francodelportdev/Adaptive-AI-Runtime/releases). Builds are for 64-bit Intel and AMD Linux.
+Open the [latest release](https://github.com/francodelportdev/Adaptive-AI-Runtime/releases/latest), download the file for your computer and double-click it.
 
-| System | File | Install |
-| --- | --- | --- |
-| Debian, Ubuntu | `.deb` | `sudo apt install ./<file>.deb` |
-| Fedora | `.rpm` | `sudo dnf install ./<file>.rpm` |
-| Other distributions | `.AppImage` | `chmod +x <file>.AppImage`, then open it |
+- **Windows 10 or 11:** download the file ending in `x64-setup.exe` and double-click it. No administrator password is needed. *Windows support is experimental and not yet tested on real hardware.*
+- **Ubuntu, Debian or Linux Mint:** download the file ending in `.deb` and double-click it. Your software center opens; click **Install**.
+- **Fedora or openSUSE:** download the file ending in `.rpm` and double-click it. Your software center opens; click **Install**.
+- **Any other Linux:** download the file ending in `.AppImage`. Right-click it, open **Properties**, turn on **Allow executing file as program** (the wording varies), then double-click it. Nothing is installed; the file is the app.
 
-The `.deb` and `.rpm` packages also install the `adaptive-runtime` command. The AppImage only has the desktop app.
+The app is for 64-bit Intel and AMD computers.
+
+### "Windows protected your PC"
+
+The first time you open the installer, Windows may show a blue window saying it protected your PC. Click **More info**, then **Run anyway**.
+
+Windows shows this for programs that are not signed with a paid code signing certificate, which this project does not have yet. It does not mean a problem was found in the file. To check that your download is the file we published, compare its SHA-256 (`Get-FileHash <file>` in PowerShell) with the one in `SHA256SUMS.txt` on the release page.
+
+### Uninstalling
+
+- **Windows:** Settings → Apps → Adaptive AI Runtime → Uninstall. It asks whether to delete your settings, and separately whether to keep downloaded models so you do not have to download them again.
+- **Linux:** remove it from your software center, or delete the AppImage file.
+
+### For advanced users
+
+The Windows installer, the `.deb` and the `.rpm` also install the `adaptive-runtime` command-line tool. On Windows it sits next to the app, in `%LOCALAPPDATA%\Adaptive AI Runtime`. The AppImage has only the desktop app. An `.msi` package is also published for administrators who deploy software to many computers; it installs for all users and needs administrator rights. From a terminal: `sudo apt install ./<file>.deb` or `sudo dnf install ./<file>.rpm`.
 
 ## Quick start
 
@@ -104,7 +118,9 @@ It only listens on your computer by default. Endpoints, API keys and a Python ex
 
 This is a first release, and it has been tested on **one Linux laptop**.
 
-- **Windows and macOS** are not verified, and there are no builds for them yet.
+- **Windows** is experimental: there is an installer, but it is not yet tested on real hardware.
+- **macOS** is not verified, and there are no builds for it yet.
+- **The installers are not signed** with a code signing certificate yet, so Windows shows a SmartScreen warning (see [Install](#install)).
 - **Dedicated GPUs** are not verified on real hardware. GPU plans, flags and estimates only have automated tests.
 - **Integrated GPUs** are not used. On the test laptop, the CPU was faster.
 - **Estimates are estimates.** They have been compared with real runs for a few models. Those for models that run partly from disk are rough.

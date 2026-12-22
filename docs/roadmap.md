@@ -8,7 +8,9 @@
 
 - [ ] README with screenshots (text done; see [screenshots/README.md](screenshots/README.md) for the images to capture)
 - [x] License: MIT
-- [ ] Linux builds (workflow ready; runs on a `v*` tag)
+- [ ] Linux and Windows installers (workflow ready; runs on a `v*` tag)
+- [ ] Windows installer tested on real hardware (until then it is marked experimental in the README and release notes)
+- [ ] Code signing: none yet. Windows shows a SmartScreen warning for the unsigned installers, explained in the README. Options to evaluate: a certificate from a CA, Azure Trusted Signing, or SignPath's free plan for open-source projects
 - [ ] Donations through `FUNDING.yml` (placeholders to fill in)
 
 ## Later

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shown by software centers (GNOME Software, KDE Discover) when the package is opened -->
+<component type="desktop-application">
+  <id>com.francodelport.adaptive-ai-runtime</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Adaptive AI Runtime</name>
+  <summary>Local AI that adapts to your hardware</summary>
+  <description>
+    <p>
+      Runs AI models on your own computer. It plans each model for the hardware you have and
+      estimates its speed before you download it. Your chats stay on your computer.
+    </p>
+  </description>
+  <launchable type="desktop-id">Adaptive AI Runtime.desktop</launchable>
+  <developer id="io.github.francodelportdev">
+    <name>francodelportdev</name>
+  </developer>
+  <url type="homepage">https://github.com/francodelportdev/Adaptive-AI-Runtime</url>
+  <url type="bugtracker">https://github.com/francodelportdev/Adaptive-AI-Runtime/issues</url>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-22"/>
+  </releases>
+</component>
