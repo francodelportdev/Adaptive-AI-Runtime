@@ -30,12 +30,14 @@ The recommendation follows a priority chosen in the Discover view and saved in t
 
 | Priority | Picks, among the quants that run comfortably |
 | --- | --- |
-| Speed | The fastest (fewest bytes per token) |
-| Balanced (default) | Never below 3-bit, and never below 4-bit for models under 8B parameters (`SMALL_MODEL_PARAMETERS`). Among those that keep the largest comfortable context: the best quality that keeps `MIN_SPEED_SHARE` (70%) of the speed of the fastest 4-bit or better quant when a measurement exists (1- and 2-bit files are never the reference), or else the best quality up to `BALANCED_CEILING` (Q5_K_M). Recommends nothing when only lower types fit |
-| Quality | The best quality |
-| Context | The largest context; quality breaks ties |
+| Speed | The fastest (fewest bytes per token) that meets the quality floor |
+| Balanced (default) | Among those at the quality floor or above that keep the largest comfortable context: the best quality that keeps `MIN_SPEED_SHARE` (70%) of the speed of the fastest 4-bit or better quant when a measurement exists (1- and 2-bit files are never the reference), or else the best quality up to `BALANCED_CEILING` (Q5_K_M) |
+| Quality | The best quality at least "Usable" (2 tok/s) at its estimated speed; without an estimate, the best quality. When none is usable, the best quality anyway, stated as slow |
+| Context | What Balanced would pick among the quants tied at the largest context |
 
-When nothing runs comfortably, the same rules apply to the quants that fit tightly. Equal quality types prefer the smaller file. Each recommendation states its rule and its trade-off against the balanced choice (the balanced one against the fastest), for example "Q8_0 against Q5_0: higher quality, 34% slower, context 16K instead of 32K".
+No priority picks what is fast but useless or best but impractical. The quality floor is 3-bit, or 4-bit (IQ4_XS, Q4_0 and up) for models under 8B parameters (`SMALL_MODEL_PARAMETERS`). Lower files stay in the table with a quality warning but are never recommended; when only they fit, nothing is recommended and the floor is reported. Quants that only fit with less than 4096 tokens of context (`MIN_USEFUL_CONTEXT`) are never recommended either.
+
+When nothing runs comfortably, the same rules apply to the quants that fit tightly. Equal quality types prefer the smaller file. Each recommendation states its rule and its trade-off against the balanced choice (the balanced one against the fastest 4-bit or better quant), for example "Q8_0 against Q5_K_M: higher quality, 33% slower, same context (32K)".
 
 ## Quality notes
 
