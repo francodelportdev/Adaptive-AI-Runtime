@@ -753,11 +753,12 @@
       "corrupt": "The file's header is damaged or incomplete."
     },
     "reason": {
-      "fastest": "Recommended: {{quant}} ({{status}}), the fastest file that runs here.",
+      "fastest": "Recommended: {{quant}} ({{status}}), the fastest file that keeps acceptable quality for this model size.",
       "keepsSpeed": "Recommended: {{quant}} ({{status}}), the best quality that keeps the largest context and at least {{min}}% of the fastest file's speed.",
       "balanced": "Recommended: {{quant}} ({{status}}), the best quality up to {{ceiling}} that keeps the largest context. Measure speed on a model to weigh larger files by their speed.",
-      "bestQuality": "Recommended: {{quant}} ({{status}}), the best quality that runs here.",
-      "largestContext": "Recommended: {{quant}} ({{status}}), the file that allows the largest context."
+      "bestQuality": "Recommended: {{quant}} ({{status}}), the best quality that still runs at a usable speed here.",
+      "largestContext": "Recommended: {{quant}} ({{status}}), the balanced choice among the files that allow the largest context.",
+      "bestQualitySlow": "Recommended: {{quant}} ({{status}}), the best quality that runs here. No file reaches a usable speed, so expect slow replies."
     },
     "speedSource": "Speeds are estimated from your measured {{bandwidth}} GB/s: on the CPU, generation slows down in proportion to the weights read per token. Speed differences are estimated the same way.",
     "noSpeed": "No speed measured on this computer yet, so no speeds are shown. Speed differences are estimated from the weights each file reads per token.",
@@ -865,7 +866,7 @@
     },
     "smallContextOnly": "Only fits with a {{tokens}} context, too small for most uses. Close other apps or pick a smaller model.",
     "qualityWarning": "{{quant}} is {{tier}} quality: {{note}}. Expect clearly worse answers than with a 4-bit or larger file.",
-    "belowFloor": "Only quantizations below {{floor}} quality fit, and Balanced does not go lower for a model this size. Choose Speed to see the fastest one and what it gives up."
+    "belowFloor": "Only quantizations below {{floor}} quality fit, and none is recommended below that for a model this size. They stay in the table if you want to try one anyway."
   },
   "common": {
     "cancel": "Cancel"

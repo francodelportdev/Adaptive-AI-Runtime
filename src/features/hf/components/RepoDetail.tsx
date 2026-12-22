@@ -111,7 +111,7 @@ export function RepoDetail({ repo, library }: RepoDetailProps) {
             <p className="text-text-soft">
               {plans.smallContextOnly !== null
                 ? t("hf.smallContextOnly", { tokens: formatTokensShort(plans.smallContextOnly, locale) })
-                : priority === "balanced" && plans.balancedFloor !== null
+                : plans.balancedFloor !== null
                   ? t("hf.belowFloor", { floor: t(`hf.quality.${plans.balancedFloor}.label`) })
                   : t("hf.nothingFits")}
             </p>

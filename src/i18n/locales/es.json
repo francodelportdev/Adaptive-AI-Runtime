@@ -753,11 +753,12 @@
       "corrupt": "La cabecera del archivo está dañada o incompleta."
     },
     "reason": {
-      "fastest": "Recomendado: {{quant}} ({{status}}), el archivo más rápido que funciona aquí.",
+      "fastest": "Recomendado: {{quant}} ({{status}}), el archivo más rápido que mantiene una calidad aceptable para el tamaño de este modelo.",
       "keepsSpeed": "Recomendado: {{quant}} ({{status}}), la mejor calidad que conserva el mayor contexto y al menos el {{min}}% de la velocidad del archivo más rápido.",
       "balanced": "Recomendado: {{quant}} ({{status}}), la mejor calidad hasta {{ceiling}} que conserva el mayor contexto. Mide la velocidad de un modelo para valorar los archivos más grandes según su velocidad.",
-      "bestQuality": "Recomendado: {{quant}} ({{status}}), la mejor calidad que funciona aquí.",
-      "largestContext": "Recomendado: {{quant}} ({{status}}), el archivo que permite el mayor contexto."
+      "bestQuality": "Recomendado: {{quant}} ({{status}}), la mejor calidad que aún funciona a una velocidad usable aquí.",
+      "largestContext": "Recomendado: {{quant}} ({{status}}), la opción equilibrada entre los archivos que permiten el mayor contexto.",
+      "bestQualitySlow": "Recomendado: {{quant}} ({{status}}), la mejor calidad que funciona aquí. Ningún archivo alcanza una velocidad usable, así que espera respuestas lentas."
     },
     "speedSource": "Las velocidades se estiman a partir de tus {{bandwidth}} GB/s medidos: en la CPU, la generación se ralentiza en proporción a los pesos leídos por token. Las diferencias de velocidad se estiman igual.",
     "noSpeed": "Aún no se ha medido la velocidad en este equipo, así que no se muestran velocidades. Las diferencias de velocidad se estiman a partir de los pesos que lee cada archivo por token.",
@@ -865,7 +866,7 @@
     },
     "smallContextOnly": "Solo cabe con un contexto de {{tokens}}, demasiado pequeño para la mayoría de usos. Cierra otras apps o elige un modelo más pequeño.",
     "qualityWarning": "{{quant}} tiene calidad {{tier}}: {{note}}. Espera respuestas claramente peores que con un archivo de 4 bits o más.",
-    "belowFloor": "Solo caben cuantizaciones por debajo de la calidad {{floor}}, y Equilibrio no baja más para un modelo de este tamaño. Elige Velocidad para ver la más rápida y lo que sacrifica."
+    "belowFloor": "Solo caben cuantizaciones por debajo de la calidad {{floor}}, y no se recomienda ninguna inferior para un modelo de este tamaño. Siguen en la tabla por si quieres probar una igualmente."
   },
   "common": {
     "cancel": "Cancelar"

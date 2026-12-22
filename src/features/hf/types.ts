@@ -146,6 +146,7 @@ export type Rule =
   | { kind: "keepsSpeed"; minSpeedSharePercent: number }
   | { kind: "balanced"; ceiling: string }
   | { kind: "bestQuality" }
+  | { kind: "bestQualitySlow" }
   | { kind: "largestContext" };
 
 export interface Tradeoff {
