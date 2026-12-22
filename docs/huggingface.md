@@ -31,7 +31,7 @@ The recommendation follows a priority chosen in the Discover view and saved in t
 | Priority | Picks, among the quants that run comfortably |
 | --- | --- |
 | Speed | The fastest (fewest bytes per token) |
-| Balanced (default) | Among those that keep the largest comfortable context: the best quality that keeps `MIN_SPEED_SHARE` (70%) of the fastest one's speed when a measurement exists, or else the best quality up to `BALANCED_CEILING` (Q5_K_M) |
+| Balanced (default) | Never below 3-bit, and never below 4-bit for models under 8B parameters (`SMALL_MODEL_PARAMETERS`). Among those that keep the largest comfortable context: the best quality that keeps `MIN_SPEED_SHARE` (70%) of the speed of the fastest 4-bit or better quant when a measurement exists (1- and 2-bit files are never the reference), or else the best quality up to `BALANCED_CEILING` (Q5_K_M). Recommends nothing when only lower types fit |
 | Quality | The best quality |
 | Context | The largest context; quality breaks ties |
 

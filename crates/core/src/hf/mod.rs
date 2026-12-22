@@ -24,7 +24,8 @@ pub use download::{
 pub use error::HfError;
 pub use plans::{
     BALANCED_CEILING, Comparison, MIN_SPEED_SHARE, MIN_USEFUL_CONTEXT, QuantPlan, QuantPriority,
-    Recommendation, Recommendations, RepoPlans, Rule, Tradeoff, fits, plan_quants, recommend_all,
+    Recommendation, Recommendations, RepoPlans, Rule, SMALL_MODEL_PARAMETERS, Tradeoff,
+    balanced_floor, fits, plan_quants, recommend_all,
 };
 pub use quants::{QualityTier, QuantFiles, group_quants, quality_rank, quality_tier, quant_name};
 pub use range::{MAX_HEADER_BYTES, RangeReader};
