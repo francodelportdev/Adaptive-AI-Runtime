@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/app-icon.svg" alt="" width="96" height="96"></p>
+
 # Adaptive AI Runtime
 
 **Local AI that adapts to the hardware most people actually have, and tells you the truth about it.**
