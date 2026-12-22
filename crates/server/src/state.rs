@@ -4,8 +4,10 @@ use std::time::Duration;
 
 use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::library::ModelEntry;
+use adaptive_runtime_core::privacy::Redactor;
 use adaptive_runtime_core::recommender::{Plan, PlanStatus};
-use adaptive_runtime_core::runtime::{RuntimeError, RuntimeState};
+use adaptive_runtime_core::runtime::{Endpoint, RuntimeError, RuntimeState};
+use serde_json::Value;
 use tokio::sync::{Mutex, OwnedRwLockReadGuard, RwLock};
 
 use crate::error::ApiError;
@@ -15,6 +17,8 @@ const READY_POLL: Duration = Duration::from_millis(250);
 pub struct ApiState {
     pub engine: Arc<Engine>,
     pub client: reqwest::Client,
+    // Hides the home folder and device ids in responses, unless full paths were asked for
+    pub redactor: Option<Redactor>,
     // Requests hold it for reading while they use the model; loading takes it for writing
     model: Arc<RwLock<()>>,
     // Plan of the last model loaded through the API
@@ -23,15 +27,23 @@ pub struct ApiState {
 
 // Keeps the loaded model in place until the request is done
 pub struct ModelUse {
-    pub server_url: String,
+    pub server: Endpoint,
     pub _guard: OwnedRwLockReadGuard<()>,
 }
 
 impl ApiState {
-    pub fn new(engine: Arc<Engine>, client: reqwest::Client) -> Self {
+    pub fn redact(&self, mut value: Value) -> Value {
+        if let Some(redactor) = &self.redactor {
+            redactor.json(&mut value);
+        }
+        value
+    }
+
+    pub fn new(engine: Arc<Engine>, client: reqwest::Client, show_paths: bool) -> Self {
         Self {
             engine,
             client,
+            redactor: (!show_paths).then(Redactor::new),
             model: Arc::default(),
             plan: Mutex::default(),
         }
@@ -76,7 +88,7 @@ impl ApiState {
         }
         self.wait_until_ready().await?;
         Ok(ModelUse {
-            server_url: self.engine.server_url().await?,
+            server: self.engine.server_endpoint().await?,
             _guard: guard.downgrade(),
         })
     }

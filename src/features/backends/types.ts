@@ -51,6 +51,7 @@ export const BACKEND_ERROR_KINDS = [
   "rateLimited",
   "noMatchingAsset",
   "checksumMismatch",
+  "unverified",
   "extractionFailed",
   "validationFailed",
   "cancelled",

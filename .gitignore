@@ -25,3 +25,18 @@ dist-ssr
 
 # Cargo workspace
 /target/
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+# Models are large and may be licensed; never commit them
+*.gguf
+# Fuzzing: only minimized regression inputs are kept, as tests
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/

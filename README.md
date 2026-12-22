@@ -76,7 +76,7 @@ adaptive-runtime bench model.gguf             # measure its speed
 adaptive-runtime bench-disk model.gguf        # measure the disk it is on
 ```
 
-Results are printed as JSON. `adaptive-runtime --help` lists every command.
+Results are printed as JSON, with your home folder shown as `~` and disk encryption ids hidden so you can share them; add `--show-paths` for the full values. `adaptive-runtime --help` lists every command.
 
 ## Local API
 
@@ -135,6 +135,8 @@ bun run tauri build                           # build the packages
 ```
 
 Branch from `develop`. Conventions and the checks to run are in [CLAUDE.md](CLAUDE.md), and planned work in [docs/roadmap.md](docs/roadmap.md).
+
+Found a security problem? Report it privately as described in [SECURITY.md](SECURITY.md). What the app stores and sends: [PRIVACY.md](PRIVACY.md).
 
 ## Support the project
 

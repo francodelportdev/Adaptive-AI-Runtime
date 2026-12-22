@@ -1,6 +1,8 @@
+use adaptive_runtime_core::privacy::Redactor;
 use adaptive_runtime_core::recommender::{Plan, RecommendError};
 use adaptive_runtime_core::runtime::RuntimeError;
 use axum::Json;
+use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
@@ -74,6 +76,38 @@ impl ApiError {
         error
     }
 
+    // Keeps 413 for bodies over the size limit and 408 for bodies sent too slowly; any other
+    // malformed body is a 400
+    pub fn invalid_body(code: &'static str, rejection: JsonRejection) -> Self {
+        let mut error = Self::invalid_request(code, rejection.body_text());
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            error.status = StatusCode::PAYLOAD_TOO_LARGE;
+            error.code = "body_too_large";
+        } else if caused_by_timeout(&rejection) {
+            error.status = StatusCode::REQUEST_TIMEOUT;
+            error.code = "body_timeout";
+        }
+        error
+    }
+
+    pub fn forbidden(code: &'static str, message: &str) -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "invalid_request_error",
+            code,
+            message.into(),
+        )
+    }
+
+    pub fn unsupported_media_type() -> Self {
+        Self::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "invalid_request_error",
+            "json_required",
+            "POST requests must send 'Content-Type: application/json'.".into(),
+        )
+    }
+
     pub fn upstream(message: impl Into<String>) -> Self {
         Self::new(
             StatusCode::BAD_GATEWAY,
@@ -133,8 +167,9 @@ impl From<RuntimeError> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        // Error messages may quote a path; they never need the user name in it
         let mut body = json!({
-            "message": self.message,
+            "message": Redactor::new().text(&self.message),
             "type": self.kind,
             "param": null,
             "code": self.code,
@@ -144,4 +179,15 @@ impl IntoResponse for ApiError {
         }
         (self.status, Json(json!({ "error": body }))).into_response()
     }
+}
+
+fn caused_by_timeout(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut current = Some(error);
+    while let Some(error) = current {
+        if error.is::<tower_http::timeout::TimeoutError>() {
+            return true;
+        }
+        current = error.source();
+    }
+    false
 }

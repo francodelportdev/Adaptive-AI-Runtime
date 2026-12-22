@@ -37,7 +37,7 @@ pub async fn chat_completions(
     State(state): AppState,
     body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> ApiResult<Response> {
-    let Json(body) = body.map_err(|e| ApiError::invalid_request("invalid_json", e.body_text()))?;
+    let Json(body) = body.map_err(|e| ApiError::invalid_body("invalid_json", e))?;
     let id = body
         .get("model")
         .and_then(Value::as_str)
@@ -46,9 +46,9 @@ pub async fn chat_completions(
     let streaming = body.get("stream").and_then(Value::as_bool) == Some(true);
 
     let model_use = state.use_model(&model, None).await?;
-    let response = state
-        .client
-        .post(format!("{}/v1/chat/completions", model_use.server_url))
+    let response = model_use
+        .server
+        .post(&state.client, "/v1/chat/completions")
         .json(&body)
         .send()
         .await
@@ -80,11 +80,12 @@ pub async fn chat_completions(
         .map_err(|e| ApiError::internal(e.to_string()))
 }
 
-pub async fn hardware() -> ApiResult<Json<HardwareInfo>> {
-    tokio::task::spawn_blocking(HardwareInfo::collect)
+pub async fn hardware(State(state): AppState) -> ApiResult<Json<Value>> {
+    let hardware = tokio::task::spawn_blocking(HardwareInfo::collect)
         .await
-        .map(Json)
-        .map_err(|e| ApiError::internal(e.to_string()))
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    let value = serde_json::to_value(hardware).map_err(|e| ApiError::internal(e.to_string()))?;
+    Ok(Json(state.redact(value)))
 }
 
 #[derive(Deserialize)]
@@ -118,8 +119,7 @@ pub async fn load(
     State(state): AppState,
     body: Result<Json<LoadRequest>, axum::extract::rejection::JsonRejection>,
 ) -> ApiResult<Json<Value>> {
-    let Json(request) =
-        body.map_err(|e| ApiError::invalid_request("invalid_body", e.body_text()))?;
+    let Json(request) = body.map_err(|e| ApiError::invalid_body("invalid_body", e))?;
     let model = state.find_model(&request.model)?;
     drop(state.use_model(&model, request.context).await?);
     Ok(Json(status_body(&state).await))
@@ -155,13 +155,13 @@ async fn status_body(state: &ApiState) -> Value {
         }
         None => (None, None),
     };
-    json!({
+    state.redact(json!({
         "state": status.state,
         "model": model,
         "plan": plan,
         "backend": backend,
         "error": status.error,
-    })
+    }))
 }
 
 pub async fn fallback() -> ApiError {

@@ -62,6 +62,7 @@ export function InstalledBackends() {
                       />
                     )}
                     {backend.id === registry.previous && <Badge label={t("backends.previous")} />}
+                    {!backend.checksumVerified && <Badge label={t("backends.unverifiedBadge")} tone="danger" />}
                   </div>
                   <p className="text-xs text-muted">
                     {t("backends.installedOn", { date: date(backend.installedAtUnix) })} ·{" "}

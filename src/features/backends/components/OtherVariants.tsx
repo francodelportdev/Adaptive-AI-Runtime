@@ -25,11 +25,11 @@ export function OtherVariants() {
 
   // Installs without switching: the user decides once both speeds are known
   const benchmark = async (variant: string) => {
-    const modelPath = await pickModelFile();
-    if (modelPath === null) return;
+    const picked = await pickModelFile();
+    if (picked === null) return;
     const updated = find(registry.installed, variant) ? registry : await install(variant, false);
     const installed = updated && find(updated.installed, variant);
-    if (installed) await compareBackend(installed.id, modelPath);
+    if (installed) await compareBackend(installed.id, picked.path);
   };
 
   // Without a working backend there is nothing to compare with

@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getErrorMessage, invokeCommand } from "../../lib/tauri";
+import { UnverifiedInstallDialog } from "./components/UnverifiedInstallDialog";
 import { useRuntime } from "../runtime/RuntimeProvider";
 import {
   BACKEND_ERROR_KINDS,
@@ -86,15 +87,28 @@ export function BackendsProvider({ children }: { children: ReactNode }) {
     [refreshBackend],
   );
 
+  // Set while the user decides whether to install a build that cannot be verified
+  const [pendingUnverified, setPendingUnverified] = useState<{
+    variant: string;
+    decide: (confirmed: boolean) => void;
+  } | null>(null);
+
   const install = useCallback(
     async (variant: string, activate: boolean) => {
+      const verifiable = catalog?.variants.find((v) => v.id === variant)?.hasChecksum ?? false;
+      let allowUnverified = false;
+      if (!verifiable) {
+        allowUnverified = await new Promise<boolean>((decide) => setPendingUnverified({ variant, decide }));
+        setPendingUnverified(null);
+        if (!allowUnverified) return null;
+      }
       setInstalling(variant);
       setProgress(null);
-      const updated = await change(() => invokeCommand("install_backend", { variant, activate }));
+      const updated = await change(() => invokeCommand("install_backend", { variant, activate, allowUnverified }));
       setInstalling(null);
       return updated;
     },
-    [change],
+    [catalog, change],
   );
   const cancelInstall = useCallback(() => void invokeCommand("cancel_backend_install"), []);
   const setActive = useCallback(
@@ -136,7 +150,18 @@ export function BackendsProvider({ children }: { children: ReactNode }) {
       uninstall,
     ],
   );
-  return <BackendsContext.Provider value={value}>{children}</BackendsContext.Provider>;
+  return (
+    <BackendsContext.Provider value={value}>
+      {children}
+      {pendingUnverified && (
+        <UnverifiedInstallDialog
+          variant={pendingUnverified.variant}
+          onConfirm={() => pendingUnverified.decide(true)}
+          onCancel={() => pendingUnverified.decide(false)}
+        />
+      )}
+    </BackendsContext.Provider>
+  );
 }
 
 export function useBackends(): BackendsContextValue {

@@ -152,7 +152,12 @@ pub fn list_partials(models: &Path) -> Vec<PartialDownload> {
 }
 
 pub fn discard(models: &Path, id: &str) -> Result<(), HfError> {
-    let dir = partial_dir(models, &safe_name(id));
+    // An id like ".." becomes empty, which would name the folder of every paused download
+    let name = safe_name(id);
+    if name.is_empty() || id != name {
+        return Err(HfError::NotFound(id.to_owned()));
+    }
+    let dir = partial_dir(models, &name);
     // Refused while another process downloads into it
     if let Ok(lock) = fs::File::open(dir.join(LOCK_FILE))
         && lock.try_lock().is_err()
@@ -529,5 +534,40 @@ mod tests {
         assert_eq!(repo_dir_name("Qwen/Qwen3-4B-GGUF"), "Qwen--Qwen3-4B-GGUF");
         assert_eq!(download_id("a/b", "Q4 K"), "a--b--Q4_K");
         assert_eq!(safe_name("../x"), "--x");
+    }
+
+    #[test]
+    fn discard_removes_only_the_named_download() {
+        let models = std::env::temp_dir().join(format!("discard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&models);
+        let kept = partial_dir(&models, "org--model--Q4_K_M");
+        let gone = partial_dir(&models, "org--other--Q8_0");
+        for dir in [&kept, &gone] {
+            fs::create_dir_all(dir).expect("dir");
+            fs::write(dir.join("a.part"), b"data").expect("part");
+        }
+        fs::write(models.join("model.gguf"), b"GGUF").expect("model");
+
+        for id in [
+            "..",
+            ".",
+            "",
+            "../..",
+            "org--model--Q4_K_M/..",
+            "/etc",
+            "org/model",
+        ] {
+            assert!(
+                matches!(discard(&models, id), Err(HfError::NotFound(_))),
+                "{id}"
+            );
+        }
+        assert!(kept.join("a.part").exists());
+        assert!(models.join("model.gguf").exists());
+
+        discard(&models, "org--other--Q8_0").expect("discard");
+        assert!(!gone.exists());
+        assert!(kept.join("a.part").exists());
+        let _ = fs::remove_dir_all(&models);
     }
 }

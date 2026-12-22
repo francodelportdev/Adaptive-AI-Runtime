@@ -1,6 +1,6 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { invokeCommand, type PickedFile } from "../../../lib/tauri";
 import { Alert } from "../../../components/Alert";
 import { Button } from "../../../components/Button";
 import { Card } from "../../../components/Card";
@@ -13,15 +13,15 @@ export function CustomServerSettings() {
   const [saving, setSaving] = useState(false);
   const [rejected, setRejected] = useState<RuntimeErrorInfo | null>(null);
 
-  const apply = async (path: string | null) => {
+  const apply = async (file: PickedFile | null) => {
     setSaving(true);
-    setRejected(await setBackendPath(path));
+    setRejected(await setBackendPath(file));
     setSaving(false);
   };
 
   const browse = async () => {
-    const path = await open({ multiple: false, directory: false });
-    if (path !== null) await apply(path);
+    const file = await invokeCommand("pick_backend_file");
+    if (file !== null) await apply(file);
   };
 
   return (

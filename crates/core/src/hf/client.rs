@@ -278,13 +278,16 @@ impl HfClient {
         &self.base
     }
 
-    // reqwest drops the Authorization header when a redirect leaves the host, so the token
-    // never reaches the CDN that serves the files
+    // The token goes only to Hugging Face itself. reqwest drops the Authorization header when a
+    // redirect leaves the host, so it never reaches the CDN that serves the files either
     fn get(&self, url: &str) -> RequestBuilder {
         let request = self.http.get(url);
+        let own = url
+            .strip_prefix(&self.base)
+            .is_some_and(|rest| rest.starts_with('/'));
         match &self.token {
-            Some(token) => request.header(AUTHORIZATION, format!("Bearer {token}")),
-            None => request,
+            Some(token) if own => request.header(AUTHORIZATION, format!("Bearer {token}")),
+            _ => request,
         }
     }
 
@@ -613,5 +616,83 @@ mod tests {
         assert!(client.file_url("../etc", "main", "x").is_err());
         assert!(client.file_url("a/b/c", "main", "x").is_err());
         assert!(!format!("{client:?}").contains("secret"));
+    }
+
+    // Answers every request with a redirect to `target`, keeping what it was sent
+    async fn redirector(target: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let base = format!("http://{}", listener.local_addr().expect("address"));
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = std::sync::Arc::clone(&seen);
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let mut stream = BufReader::new(stream);
+                let mut request = String::new();
+                let mut line = String::new();
+                while stream.read_line(&mut line).await.is_ok_and(|n| n > 2) {
+                    request.push_str(&line);
+                    line.clear();
+                }
+                log.lock().expect("lock").push(request);
+                let head = format!(
+                    "HTTP/1.1 302 Found\r\nlocation: {target}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+            }
+        });
+        (base, seen)
+    }
+
+    #[tokio::test]
+    async fn the_token_never_follows_a_redirect_to_another_host() {
+        let files = std::collections::HashMap::from([("/file.gguf".to_owned(), b"GGUF".to_vec())]);
+        let cdn = super::super::test_server::serve(
+            files,
+            std::sync::Arc::new(std::sync::Mutex::new(
+                super::super::test_server::Behavior::Normal,
+            )),
+        )
+        .await;
+        // Another port, and another name for the same machine
+        for target in [cdn.base.clone(), cdn.base.replace("127.0.0.1", "localhost")] {
+            let (hub, seen) = redirector(format!("{target}/file.gguf")).await;
+            let client = HfClient::new(&hub, Some("hf_secret".into())).expect("client");
+            let response = client
+                .get(&format!("{hub}/org/model/resolve/main/file.gguf"))
+                .send()
+                .await
+                .expect("send");
+            assert_eq!(response.bytes().await.expect("body").as_ref(), b"GGUF");
+            let sent_to_hub = seen.lock().expect("lock").join("\n").to_lowercase();
+            assert!(sent_to_hub.contains("authorization: bearer hf_secret"));
+        }
+        let requests = cdn
+            .served
+            .requests
+            .lock()
+            .expect("lock")
+            .join("\n")
+            .to_lowercase();
+        assert_eq!(requests.matches("get /file.gguf").count(), 2);
+        assert!(!requests.contains("authorization"), "{requests}");
+
+        // Never attached to other hosts, even when asked directly
+        let client =
+            HfClient::new("https://huggingface.co", Some("hf_secret".into())).expect("client");
+        for url in [
+            "https://huggingface.co.evil.example/x",
+            "https://evil.example/https://huggingface.co/x",
+        ] {
+            let request = client.get(url).build().expect("request");
+            assert!(request.headers().get(AUTHORIZATION).is_none(), "{url}");
+        }
+        let own = client
+            .get("https://huggingface.co/api/models")
+            .build()
+            .expect("request");
+        assert!(own.headers().get(AUTHORIZATION).is_some());
     }
 }

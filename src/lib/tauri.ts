@@ -25,15 +25,25 @@ import type {
   RuntimeStatus,
 } from "../features/runtime/types";
 
+// A file chosen in a native dialog; commands receive its id, never a typed path
+export interface PickedFile {
+  id: string;
+  name: string;
+  path: string;
+}
+
 // Register each Rust command here as `name: { args; result }`
 export interface Commands {
   get_hardware_info: { args: undefined; result: HardwareInfo };
-  analyze_model: { args: { path: string }; result: ModelAnalysis };
+  pick_model_file: { args: undefined; result: PickedFile | null };
+  pick_backend_file: { args: undefined; result: PickedFile | null };
+  analyze_model: { args: { fileId: string }; result: ModelAnalysis };
+  analyze_library_model: { args: { modelPath: string }; result: ModelAnalysis };
   recommend_plan: { args: { modelPath: string }; result: Plan };
   evaluate_plan: { args: { modelPath: string; contextSize: number }; result: Plan };
   get_backend_catalog: { args: { refresh: boolean }; result: BackendCatalog };
   get_installed_backends: { args: undefined; result: BackendRegistry };
-  install_backend: { args: { variant: string; activate: boolean }; result: BackendRegistry };
+  install_backend: { args: { variant: string; activate: boolean; allowUnverified: boolean }; result: BackendRegistry };
   cancel_backend_install: { args: undefined; result: null };
   set_active_backend: { args: { id: string }; result: BackendRegistry };
   uninstall_backend: { args: { id: string }; result: BackendRegistry };
@@ -46,7 +56,7 @@ export interface Commands {
   set_local_api: { args: { settings: LocalApiSettings }; result: LocalApiStatus };
   get_backend: { args: undefined; result: BackendInfo };
   get_custom_backend_path: { args: undefined; result: string | null };
-  set_backend_path: { args: { path: string | null }; result: BackendInfo };
+  set_backend_path: { args: { fileId: string | null }; result: BackendInfo };
   start_runtime: { args: { modelPath: string; contextSize: number }; result: RuntimeStatus };
   stop_runtime: { args: undefined; result: RuntimeStatus };
   get_runtime_status: { args: undefined; result: RuntimeStatus };

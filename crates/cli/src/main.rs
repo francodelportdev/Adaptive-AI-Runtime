@@ -3,11 +3,12 @@ use std::io::{self, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use adaptive_runtime_core::benchmark::{DiskBenchmark, ThreadBenchmark};
 use adaptive_runtime_core::hardware::HardwareInfo;
 use adaptive_runtime_core::hf::{HfError, QuantPriority};
+use adaptive_runtime_core::privacy::Redactor;
 use adaptive_runtime_core::recommender::Plan;
 use adaptive_runtime_core::{AppPaths, Engine, Event};
 use adaptive_runtime_server::{DEFAULT_HOST, DEFAULT_PORT, LocalServer, ServerConfig};
@@ -20,6 +21,17 @@ use tokio::runtime::Runtime;
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    /// Print full paths and device names; by default the home folder shows as ~ and disk
+    /// encryption ids are hidden, so the output can be shared
+    #[arg(long, global = true)]
+    show_paths: bool,
+}
+
+// Set once in main; None prints everything as is
+static REDACTOR: OnceLock<Option<Redactor>> = OnceLock::new();
+
+fn redactor() -> Option<&'static Redactor> {
+    REDACTOR.get().and_then(Option::as_ref)
 }
 
 #[derive(Debug, Subcommand)]
@@ -52,9 +64,16 @@ enum Command {
         host: IpAddr,
         #[arg(long, default_value_t = DEFAULT_PORT)]
         port: u16,
-        /// Required for any address other than loopback; prefer the environment variable,
-        /// which other users cannot see in the process list
-        #[arg(long, env = "ADAPTIVE_RUNTIME_API_KEY", hide_env_values = true)]
+        /// Read the API key from the first line of stdin. Otherwise it comes from
+        /// ADAPTIVE_RUNTIME_API_KEY, or from the app with --saved-api-key. A key is required
+        /// for any address other than loopback
+        #[arg(long, conflicts_with = "saved_api_key")]
+        api_key_stdin: bool,
+        /// Use the API key saved in the app (OS keyring)
+        #[arg(long)]
+        saved_api_key: bool,
+        // Removed: a key given as an argument is visible to every user in the process list
+        #[arg(long, hide = true)]
         api_key: Option<String>,
         /// Browser origin allowed to call the API; repeat for several
         #[arg(long = "cors-origin", value_name = "ORIGIN")]
@@ -64,8 +83,12 @@ enum Command {
     Hf {
         #[command(subcommand)]
         command: HfCommand,
-        /// Token for gated repos; the one saved in the app is used when omitted
-        #[arg(long, global = true, env = "HF_TOKEN", hide_env_values = true)]
+        /// Read the token for gated repos from the first line of stdin. Otherwise it comes
+        /// from HF_TOKEN, or the one saved in the app (OS keyring) is used
+        #[arg(long, global = true)]
+        token_stdin: bool,
+        // Removed, like --api-key
+        #[arg(long, global = true, hide = true)]
         token: Option<String>,
     },
     /// Manage the models the local API can serve
@@ -130,16 +153,22 @@ impl From<Priority> for QuantPriority {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    let cli = Cli::parse();
+    let _ = REDACTOR.set((!cli.show_paths).then(Redactor::new));
+    match run(cli.command, cli.show_paths) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: {error}");
+            let error = error.to_string();
+            eprintln!(
+                "error: {}",
+                redactor().map_or(error.clone(), |r| r.text(&error))
+            );
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(command: Command) -> Result<(), Box<dyn Error>> {
+fn run(command: Command, show_paths: bool) -> Result<(), Box<dyn Error>> {
     match command {
         Command::Hardware => print_json(&HardwareInfo::collect()),
         Command::Plan { model, context } => print_json(&plan(&model, context)?),
@@ -148,15 +177,49 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
         Command::Serve {
             host,
             port,
+            api_key_stdin,
+            saved_api_key,
             api_key,
             cors_origins,
-        } => serve(ServerConfig {
-            host,
-            port,
-            api_key,
-            cors_origins,
-        }),
-        Command::Hf { command, token } => hf(command, token),
+        } => {
+            refuse_argument(
+                "--api-key",
+                api_key.is_some(),
+                API_KEY_ENV,
+                "--api-key-stdin",
+            )?;
+            let source = if api_key_stdin {
+                KeySource::Stdin
+            } else if saved_api_key {
+                KeySource::Saved
+            } else {
+                KeySource::Env
+            };
+            serve(
+                ServerConfig {
+                    host,
+                    port,
+                    api_key: None,
+                    cors_origins,
+                    show_paths,
+                    ..ServerConfig::default()
+                },
+                source,
+            )
+        }
+        Command::Hf {
+            command,
+            token_stdin,
+            token,
+        } => {
+            refuse_argument("--token", token.is_some(), HF_TOKEN_ENV, "--token-stdin")?;
+            let token = if token_stdin {
+                Some(read_stdin_secret()?)
+            } else {
+                env_secret(HF_TOKEN_ENV)
+            };
+            hf(command, token)
+        }
         Command::Models { command } => {
             let (_tokio, engine) = engine()?;
             match command {
@@ -253,8 +316,54 @@ fn hf(command: HfCommand, token: Option<String>) -> Result<(), Box<dyn Error>> {
     })
 }
 
-fn serve(config: ServerConfig) -> Result<(), Box<dyn Error>> {
+const API_KEY_ENV: &str = "ADAPTIVE_RUNTIME_API_KEY";
+const HF_TOKEN_ENV: &str = "HF_TOKEN";
+
+enum KeySource {
+    Env,
+    Stdin,
+    Saved,
+}
+
+// Secrets never come from arguments: the process list shows those to every user
+fn refuse_argument(flag: &str, given: bool, env: &str, stdin_flag: &str) -> Result<(), String> {
+    if given {
+        return Err(format!(
+            "{flag} no longer takes a value on the command line, where other users can see it; \
+             set {env} or pipe it with {stdin_flag}"
+        ));
+    }
+    Ok(())
+}
+
+fn env_secret(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn read_stdin_secret() -> Result<String, Box<dyn Error>> {
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    parse_secret(&line)
+        .ok_or_else(|| "stdin was empty; expected the secret on its first line".into())
+}
+
+fn parse_secret(line: &str) -> Option<String> {
+    let secret = line.trim();
+    (!secret.is_empty()).then(|| secret.to_owned())
+}
+
+fn serve(mut config: ServerConfig, source: KeySource) -> Result<(), Box<dyn Error>> {
     let (tokio, engine) = engine()?;
+    config.api_key = match source {
+        KeySource::Env => env_secret(API_KEY_ENV),
+        KeySource::Stdin => Some(read_stdin_secret()?),
+        KeySource::Saved => Some(
+            tokio
+                .block_on(engine.local_api_settings())?
+                .api_key
+                .ok_or("no API key is saved in the app")?,
+        ),
+    };
     let engine = Arc::new(engine);
     tokio.block_on(async {
         let server = LocalServer::start(Arc::clone(&engine), config).await?;
@@ -289,7 +398,11 @@ fn plan(model: &Path, context: Option<u64>) -> Result<Plan, Box<dyn Error>> {
 }
 
 fn print_json(value: &impl Serialize) -> Result<(), Box<dyn Error>> {
-    let json = serde_json::to_string_pretty(value)?;
+    let mut value = serde_json::to_value(value)?;
+    if let Some(redactor) = redactor() {
+        redactor.json(&mut value);
+    }
+    let json = serde_json::to_string_pretty(&value)?;
     match writeln!(io::stdout(), "{json}") {
         // The reader closed early, e.g. `| head`
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
@@ -300,6 +413,37 @@ fn print_json(value: &impl Serialize) -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_secrets_given_as_arguments() {
+        for args in [
+            vec!["adaptive-runtime", "serve", "--api-key", "sk-secret"],
+            vec![
+                "adaptive-runtime",
+                "hf",
+                "search",
+                "q",
+                "--token",
+                "hf_secret",
+            ],
+        ] {
+            let cli = Cli::try_parse_from(args).expect("parse");
+            let error = run(cli.command, false).expect_err("refused").to_string();
+            assert!(!error.contains("secret"), "{error}");
+            assert!(error.contains("stdin"), "{error}");
+        }
+        assert!(
+            Cli::try_parse_from([
+                "adaptive-runtime",
+                "serve",
+                "--api-key-stdin",
+                "--saved-api-key"
+            ])
+            .is_err()
+        );
+        assert_eq!(parse_secret("  sk-1\n").as_deref(), Some("sk-1"));
+        assert_eq!(parse_secret("\n"), None);
+    }
 
     #[test]
     fn parses_every_command() {

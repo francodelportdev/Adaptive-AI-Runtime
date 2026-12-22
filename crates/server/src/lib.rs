@@ -1,5 +1,7 @@
 mod error;
+mod guard;
 mod routes;
+mod serve;
 mod state;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -9,32 +11,53 @@ use std::time::Duration;
 use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::runtime::RuntimeError;
 use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::{HeaderValue, header};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 
 pub use adaptive_runtime_core::runtime::LocalApiSettings;
 pub use error::ApiError;
+pub use serve::Timeouts;
 
 use state::ApiState;
 
 pub const DEFAULT_HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 pub const DEFAULT_PORT: u16 = 8765;
+// Chat requests carry the whole conversation; anything larger is refused unread
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 // Open streams may keep connections busy; after this they are cut
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ServerConfig {
     pub host: IpAddr,
     pub port: u16,
     pub api_key: Option<String>,
     // Browser origins allowed to call the API; none disables CORS
     pub cors_origins: Vec<String>,
+    // Full paths and device names in responses; by default the home folder shows as ~
+    pub show_paths: bool,
+    pub timeouts: Timeouts,
+}
+
+// The key never appears in logs or panic messages
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<hidden>"))
+            .field("cors_origins", &self.cors_origins)
+            .field("show_paths", &self.show_paths)
+            .field("timeouts", &self.timeouts)
+            .finish()
+    }
 }
 
 impl Default for ServerConfig {
@@ -44,6 +67,8 @@ impl Default for ServerConfig {
             port: DEFAULT_PORT,
             api_key: None,
             cors_origins: Vec::new(),
+            show_paths: false,
+            timeouts: Timeouts::default(),
         }
     }
 }
@@ -110,12 +135,7 @@ impl LocalServer {
         engine.claim_runtime()?;
 
         let (shutdown, signal) = oneshot::channel::<()>();
-        let task = tokio::spawn(async move {
-            let serve = axum::serve(listener, router).with_graceful_shutdown(async move {
-                let _ = signal.await;
-            });
-            let _ = serve.await;
-        });
+        let task = tokio::spawn(serve::serve(listener, router, config.timeouts, signal));
         Ok(Self {
             addr,
             engine,
@@ -151,7 +171,7 @@ pub fn router(engine: Arc<Engine>, config: &ServerConfig) -> Result<Router, Serv
         .connect_timeout(Duration::from_secs(5))
         .no_proxy()
         .build()?;
-    let state = Arc::new(ApiState::new(engine, client));
+    let state = Arc::new(ApiState::new(engine, client, config.show_paths));
     let key: Option<Arc<str>> = config.api_key().map(Arc::from);
 
     let mut router = Router::new()
@@ -164,7 +184,17 @@ pub fn router(engine: Arc<Engine>, config: &ServerConfig) -> Result<Router, Serv
         .route("/v1/runtime/status", get(routes::status))
         .fallback(routes::fallback)
         .with_state(state)
-        .layer(middleware::from_fn_with_state(key, authorize));
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(RequestBodyTimeoutLayer::new(config.timeouts.body))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            config.timeouts.response,
+        ))
+        .layer(middleware::from_fn_with_state(key.clone(), authorize))
+        .layer(middleware::from_fn_with_state(
+            guard::Guard::new(config.host, key.is_some(), &config.cors_origins),
+            guard::check,
+        ));
     if !config.cors_origins.is_empty() {
         router = router.layer(cors(&config.cors_origins)?);
     }
@@ -202,4 +232,20 @@ async fn authorize(State(key): State<Option<Arc<str>>>, request: Request, next: 
 // Takes the same time wherever the first difference is
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_hides_the_key() {
+        let config = ServerConfig {
+            api_key: Some("sk-very-secret".into()),
+            ..ServerConfig::default()
+        };
+        let printed = format!("{config:?}");
+        assert!(!printed.contains("sk-very-secret"), "{printed}");
+        assert!(printed.contains("<hidden>"));
+    }
 }

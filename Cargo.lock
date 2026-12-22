@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "adaptive-runtime-core",
  "adaptive-runtime-server",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "tauri",
@@ -35,6 +36,7 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "flate2",
+ "getrandom 0.3.4",
  "keyring",
  "libc",
  "nvml-wrapper",
@@ -57,11 +59,15 @@ dependencies = [
  "adaptive-runtime-core",
  "axum",
  "futures-util",
+ "http-body",
+ "hyper",
+ "hyper-util",
  "reqwest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
  "tower-http 0.7.1",
 ]
 
@@ -1754,6 +1760,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "h2"
+version = "0.4.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d29020232d6aa3fb1daca64c1127cf662cf97f254ae16c18c05b8ab635fc118"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap 2.14.2",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1874,7 +1899,9 @@ checksum = "229c6ff5584df4c6becbfe00567128bac768c8cd32ebc8a8366bd81ed072e8f3"
 dependencies = [
  "atomic-waker",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "h2",
  "http",
  "http-body",
  "httparse",
@@ -4783,6 +4810,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]
@@ -4881,8 +4909,10 @@ dependencies = [
  "bitflags",
  "bytes",
  "http",
+ "http-body",
  "percent-encoding",
  "pin-project-lite",
+ "tokio",
  "tower-layer",
  "tower-service",
 ]

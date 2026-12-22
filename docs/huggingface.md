@@ -10,7 +10,7 @@ The app's **Models → Discover** tab and the `adaptive-runtime hf` commands fin
 | `hf plan <repo>` | One plan per quantization, plus the recommended one (JSON). |
 | `hf pull <repo> [--quant Q]` | Downloads a quantization, the recommended one by default. Ctrl+C pauses; running it again resumes. |
 
-`--token` or the `HF_TOKEN` environment variable overrides the token saved in the app, for that run only.
+The `HF_TOKEN` environment variable, or `--token-stdin` (the token on the first line of stdin), overrides the token saved in the app, for that run only. `--token <value>` is refused: arguments are visible to every user in the process list.
 
 ## Planning without downloading
 

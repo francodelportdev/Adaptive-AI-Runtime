@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::args::LOCALHOST;
 use super::error::RuntimeError;
 use super::manager::RuntimeManager;
 use super::sse::{SseParser, StreamItem, Timings, parse_payload};
@@ -40,12 +39,11 @@ pub async fn stream_chat(
     messages: Vec<ChatMessage>,
     on_event: impl Fn(ChatEvent) -> Result<(), RuntimeError>,
 ) -> Result<(), RuntimeError> {
-    let port = manager.ready_port().await?;
+    let endpoint = manager.endpoint().await?;
     let cancelled = manager.begin_generation();
 
-    let mut response = manager
-        .client
-        .post(format!("http://{LOCALHOST}:{port}/v1/chat/completions"))
+    let mut response = endpoint
+        .post(&manager.client, "/v1/chat/completions")
         .json(&json!({ "messages": messages, "stream": true }))
         .send()
         .await?;

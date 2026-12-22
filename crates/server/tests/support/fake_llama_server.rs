@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 
 use axum::Json;
 use axum::Router;
-use axum::http::header;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use serde_json::{Value, json};
@@ -36,7 +36,18 @@ async fn main() {
     let _ = axum::serve(listener, router).await;
 }
 
-async fn chat(Json(body): Json<Value>) -> axum::response::Response {
+async fn chat(headers: HeaderMap, Json(body): Json<Value>) -> axum::response::Response {
+    // Like llama-server started with LLAMA_API_KEY: no key, no answer
+    let expected = std::env::var("LLAMA_API_KEY")
+        .ok()
+        .filter(|k| k.len() >= 32);
+    let sent = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    if expected.is_none() || sent != expected.as_deref() {
+        return (StatusCode::UNAUTHORIZED, "Invalid API Key").into_response();
+    }
     // Like llama-server, reports the --alias it was started with, whatever the request says
     let model = std::env::args()
         .skip_while(|a| a != "--alias")

@@ -66,6 +66,30 @@ struct Inner {
     child: Option<ManagedChild>,
     backend: Option<PathBuf>,
     status: RuntimeStatus,
+    // Random per launch: llama-server answers any web page (CORS *) unless it asks for a key
+    key: String,
+}
+
+// Where the running llama-server answers, and the key it requires
+#[derive(Debug, Clone)]
+pub struct Endpoint {
+    pub url: String,
+    pub key: String,
+}
+
+impl Endpoint {
+    pub fn post(&self, client: &reqwest::Client, path: &str) -> reqwest::RequestBuilder {
+        client
+            .post(format!("{}{path}", self.url))
+            .bearer_auth(&self.key)
+    }
+}
+
+fn new_key() -> Result<String, RuntimeError> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| RuntimeError::Io(std::io::Error::other(e.to_string())))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[derive(Clone)]
@@ -90,6 +114,7 @@ impl RuntimeManager {
                 child: None,
                 backend: None,
                 status: RuntimeStatus::stopped(),
+                key: String::new(),
             })),
             logs: Arc::new(LogBuffer::default()),
             generation: Arc::default(),
@@ -117,10 +142,13 @@ impl RuntimeManager {
         inner.child.as_ref().and(inner.backend.clone())
     }
 
-    pub async fn ready_port(&self) -> Result<u16, RuntimeError> {
+    pub async fn endpoint(&self) -> Result<Endpoint, RuntimeError> {
         let inner = self.inner.lock().await;
         match (inner.status.state, inner.status.port) {
-            (RuntimeState::Ready, Some(port)) => Ok(port),
+            (RuntimeState::Ready, Some(port)) => Ok(Endpoint {
+                url: format!("http://{LOCALHOST}:{port}"),
+                key: inner.key.clone(),
+            }),
             _ => Err(RuntimeError::NotRunning),
         }
     }
@@ -137,9 +165,12 @@ impl RuntimeManager {
         self.logs.clear();
 
         let port = free_port()?;
+        let key = new_key()?;
         let mut command = StdCommand::new(backend);
         command
             .args(build_args(model, &config, flags, port))
+            // Not an argument: the process list shows those to every user
+            .env("LLAMA_API_KEY", &key)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -175,6 +206,7 @@ impl RuntimeManager {
             inner.child = Some(managed);
             inner.backend = Some(backend.to_path_buf());
             inner.status = status.clone();
+            inner.key = key;
             inner.session
         };
         self.emit_state(&status);
