@@ -1,1 +1,122 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  /* Only design tokens are available as colors */
+  --color-*: initial;
+  --color-bg: #0a0c0f;
+  --color-sidebar: #0e1115;
+  --color-panel: #12161b;
+  --color-panel-2: #171c22;
+  --color-active: #181d24;
+  --color-border: #1c2128;
+  --color-border-strong: #2a313b;
+  --color-track: #222831;
+  --color-text: #e8ebef;
+  --color-text-soft: #c5ccd6;
+  --color-muted: #8b95a3;
+  --color-accent: #5ee6a8;
+  --color-on-accent: #06140d;
+  --color-tight: #f2b544;
+  --color-danger: #f2777a;
+  --color-weights: #6aa8ff;
+  --color-kv-cache: #b392f0;
+  --color-overhead: #7e8896;
+
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-heading: "Space Grotesk Variable", "Inter Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --radius-control: 8px;
+  --radius-tile: 10px;
+  --radius-card: 14px;
+
+  --text-label: 11px;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.45;
+}
+
+:root {
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Pin the shell to the viewport; percentage and vh heights went stale in WebKitGTK */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+#root {
+  position: fixed;
+  inset: 0;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
+/* Fixed thumb size so markers can align with it (see ContextSlider THUMB_WIDTH_PX) */
+.context-slider {
+  --slider-track: linear-gradient(
+    to right,
+    var(--color-weights) var(--slider-fill, 0%),
+    var(--color-track) var(--slider-fill, 0%)
+  );
+  /* The halo is a border, since WebKitGTK leaves artifacts when shadows overflow the input */
+  --slider-halo: color-mix(in srgb, var(--color-weights) 35%, transparent);
+  appearance: none;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+}
+
+.context-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--slider-track);
+}
+
+.context-slider::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border: 4px solid var(--slider-halo);
+  border-radius: 9999px;
+  background: var(--color-text) padding-box;
+}
+
+.context-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--slider-track);
+}
+
+.context-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 4px solid var(--slider-halo);
+  border-radius: 9999px;
+  background: var(--color-text) padding-box;
+}
+
+/* The thumb shows the focus ring, so the full-width input does not need one */
+.context-slider:focus-visible {
+  --slider-halo: var(--color-accent);
+  outline: none;
+}

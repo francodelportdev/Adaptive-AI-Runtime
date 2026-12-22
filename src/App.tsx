@@ -1,9 +1,78 @@
+import { useState } from "react";
+import { Sidebar } from "./components/Sidebar";
+import { TitleBar } from "./components/TitleBar";
+import { useSidebarCollapsed } from "./components/useSidebarCollapsed";
+import { BackendsProvider } from "./features/backends/BackendsProvider";
+import { BenchmarkProvider } from "./features/benchmark/BenchmarkProvider";
+import { ChatProvider } from "./features/chat/ChatProvider";
+import { DownloadsProvider } from "./features/hf/DownloadsProvider";
+import { RuntimeStatusCard } from "./features/runtime/components/RuntimeStatusCard";
+import { RuntimeProvider } from "./features/runtime/RuntimeProvider";
+import { ChatPage } from "./pages/ChatPage";
+import { HardwarePage } from "./pages/HardwarePage";
+import { ModelsPage } from "./pages/ModelsPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import type { NavTarget } from "./pages/types";
+
 function App() {
+  const [target, setTarget] = useState<NavTarget>({ page: "dashboard" });
+  // Remounts the page on every navigation, so a link opens the section it names
+  const [visit, setVisit] = useState(0);
+  const navigate = (next: NavTarget) => {
+    setTarget(next);
+    setVisit((n) => n + 1);
+  };
+  const { collapsed, toggle } = useSidebarCollapsed();
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-neutral-950 text-neutral-100">
-      <h1 className="text-3xl font-semibold">AdaptativeAIRuntime</h1>
-    </main>
+    <RuntimeProvider>
+      <BackendsProvider>
+        <BenchmarkProvider>
+          <ChatProvider>
+            <DownloadsProvider>
+              <div className="flex h-full flex-col bg-bg text-ui text-text">
+                <TitleBar />
+                <div className="flex min-h-0 flex-1">
+                  <Sidebar
+                    activePage={target.page}
+                    onNavigate={(page) => navigate({ page } as NavTarget)}
+                    collapsed={collapsed}
+                    onToggle={toggle}
+                    footer={<RuntimeStatusCard compact={collapsed} />}
+                  />
+                  <main className="flex min-w-0 flex-1 flex-col">
+                    <ActivePage key={visit} target={target} onNavigate={navigate} />
+                  </main>
+                </div>
+              </div>
+            </DownloadsProvider>
+          </ChatProvider>
+        </BenchmarkProvider>
+      </BackendsProvider>
+    </RuntimeProvider>
   );
 }
 
 export default App;
+
+function ActivePage({ target, onNavigate }: { target: NavTarget; onNavigate: (target: NavTarget) => void }) {
+  switch (target.page) {
+    case "hardware":
+      return <HardwarePage />;
+    case "models":
+      return (
+        <ModelsPage
+          initialTab={target.tab}
+          initialRepo={target.repo}
+          onOpenChat={() => onNavigate({ page: "chat" })}
+        />
+      );
+    case "chat":
+      return <ChatPage />;
+    case "settings":
+      return <SettingsPage initialSection={target.section} />;
+    case "dashboard":
+      return <DashboardPage onNavigate={onNavigate} />;
+  }
+}

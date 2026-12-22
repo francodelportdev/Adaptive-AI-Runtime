@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hardware overview</title>
+<!--
+Adaptive AI Runtime - UI redesign reference (static mockup, 1280x800 window).
+Design tokens:
+  bg #0A0C0F | sidebar #0E1115 | panel #12161B | panel-2 #171C22 | active #181D24
+  border #1C2128 | border-strong #2A313B | track #222831
+  text #E8EBEF | text-soft #C5CCD6 | muted #8B95A3
+  accent/ready #5EE6A8 | tight #F2B544 | danger #F2777A
+  weights #6AA8FF | kv-cache #B392F0 | overhead #7E8896
+Fonts: Space Grotesk (headings), Inter (UI text), JetBrains Mono (numbers, paths, code)
+Radius: 8 (controls), 10 (tiles), 14 (cards). Spacing scale: 4/8/12/16/24.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0C0F}
+a{color:#8B95A3}a:hover{color:#E8EBEF}
+</style>
+</head>
+<body>
+<div style="width: 1280px; height: 800px; display: flex; background: #0A0C0F; color: #E8EBEF; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden">
+
+<nav aria-label="Main" style="width: 232px; flex-shrink: 0; background: #0E1115; border-right: 1px solid #1C2128; display: flex; flex-direction: column; padding: 20px 14px; box-sizing: border-box; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 22px">
+<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" stroke="#5EE6A8" stroke-width="1.5"/><path d="M7 17V12M11 17V8M15 17V11M19 17V14" stroke="#5EE6A8" stroke-width="1.8" stroke-linecap="round"/></svg>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 14px">Adaptive</span><span style="font-size: 11px; color: #8B95A3">AI Runtime</span></div>
+</div>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Dashboard</a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z"/><path d="M2.5 4.5L8 7.5l5.5-3M8 7.5v7"/></svg>Models</a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #E8EBEF; background: #181D24; box-shadow: inset 2px 0 0 #5EE6A8"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 1.5v2.5M10 1.5v2.5M6 12v2.5M10 12v2.5M1.5 6h2.5M1.5 10h2.5M12 6h2.5M12 10h2.5"/></svg>Hardware</a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Chat</a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.5" fill="#0E1115"/><circle cx="10" cy="8" r="1.5" fill="#0E1115"/><circle cx="5" cy="12" r="1.5" fill="#0E1115"/></svg>Settings</a>
+<div style="flex-grow: 1"></div>
+<div style="border: 1px solid #1C2128; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #12161B">
+<div style="display: flex; align-items: center; justify-content: space-between"><span style="font-size: 11px; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">Runtime</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #8B95A3"><span style="width: 7px; height: 7px; border-radius: 50%; background: #8B95A3"></span>Idle</span></div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">llama.cpp b13034</div>
+<div style="font-size: 12px; color: #8B95A3">CPU · AVX2 build</div>
+</div>
+</nav>
+
+<div style="flex-grow: 1; display: flex; flex-direction: column; min-width: 0">
+<header style="height: 56px; flex-shrink: 0; border-bottom: 1px solid #1C2128; display: flex; align-items: center; justify-content: space-between; padding: 0 28px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">Hardware</h1>
+<div style="display: flex; align-items: center; gap: 14px; font-size: 12px; color: #8B95A3"><span>Detected 21:33</span><button style="all: unset; cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid #2A313B; color: #E8EBEF">Refresh</button></div>
+</header>
+
+<div style="flex-grow: 1; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; min-height: 0">
+
+<div style="display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 12px; background: #12161B; border: 1px solid #1C2128">
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 600">Inference profile</span>
+<span style="display: flex; gap: 8px; flex-wrap: wrap">
+<span style="padding: 5px 10px; border-radius: 999px; background: #171C22; font-size: 12px">CPU inference</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #171C22; font-size: 12px">AVX2 + FMA</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #2A2111; color: #F2B544; font-size: 12px">RAM is the bottleneck</span>
+</span>
+<span style="margin-left: auto; font-size: 12px; color: #8B95A3">Comfortable up to ~4B params at Q4</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; flex-grow: 1; min-height: 0">
+
+<section aria-label="CPU" style="background: #12161B; border: 1px solid #1C2128; border-radius: 14px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">CPU</h2><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8B95A3">x86_64</span></div>
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Intel Core i5-6300U</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<div style="background: #171C22; border-radius: 10px; padding: 10px 12px"><div style="font-size: 11px; color: #8B95A3">Cores</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 17px; margin-top: 4px">2<span style="color: #8B95A3"> / 4 thr</span></div></div>
+<div style="background: #171C22; border-radius: 10px; padding: 10px 12px"><div style="font-size: 11px; color: #8B95A3">Base clock</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 17px; margin-top: 4px">2.4 GHz</div></div>
+<div style="background: #171C22; border-radius: 10px; padding: 10px 12px"><div style="font-size: 11px; color: #8B95A3">Build used</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 17px; margin-top: 4px">haswell</div></div>
+</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<span style="padding: 4px 8px; border-radius: 6px; background: #10241B; color: #5EE6A8; font-family: 'JetBrains Mono', monospace; font-size: 11px">SSE4.2</span>
+<span style="padding: 4px 8px; border-radius: 6px; background: #10241B; color: #5EE6A8; font-family: 'JetBrains Mono', monospace; font-size: 11px">AVX</span>
+<span style="padding: 4px 8px; border-radius: 6px; background: #10241B; color: #5EE6A8; font-family: 'JetBrains Mono', monospace; font-size: 11px">AVX2</span>
+<span style="padding: 4px 8px; border-radius: 6px; background: #10241B; color: #5EE6A8; font-family: 'JetBrains Mono', monospace; font-size: 11px">FMA</span>
+<span style="padding: 4px 8px; border-radius: 6px; border: 1px solid #2A313B; color: #8B95A3; font-family: 'JetBrains Mono', monospace; font-size: 11px">AVX-512 ✕</span>
+</div>
+</section>
+
+<section aria-label="Memory" style="background: #12161B; border: 1px solid #1C2128; border-radius: 14px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">Memory</h2><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8B95A3">DDR4-2133</span></div>
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">2.9 GB free</span><span style="color: #8B95A3">of 7.5 GB</span></div>
+<div style="height: 10px; border-radius: 5px; background: #222831; overflow: hidden"><div style="width: 62%; height: 100%; background: #6AA8FF"></div></div>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">Channels</span><span>Single · slot 2 empty</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">zram swap</span><span><span style="font-family: 'JetBrains Mono', monospace">5.3 GB</span> free · not used for models</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">Measured bandwidth</span><span style="font-family: 'JetBrains Mono', monospace">~13 GB/s</span></div>
+</div>
+<div style="margin-top: auto; padding: 10px 12px; border-radius: 10px; background: #171C22; font-size: 12px; color: #C5CCD6; line-height: 1.45">Adding a second 8 GB module enables dual channel: more room for models and faster generation.</div>
+</section>
+
+<section aria-label="GPU" style="background: #12161B; border: 1px solid #1C2128; border-radius: 14px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">GPU</h2><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8B95A3">Linux sysfs</span></div>
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Intel HD Graphics 520</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">Type</span><span>Integrated</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">VRAM</span><span>N/A · uses system RAM</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">Used for inference</span><span>No (Vulkan support planned)</span></div>
+</div>
+</section>
+
+<section aria-label="Storage" style="background: #12161B; border: 1px solid #1C2128; border-radius: 14px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">Storage</h2><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8B95A3">SSD · btrfs</span></div>
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">112.3 GB free</span><span style="color: #8B95A3">of 236.9 GB</span></div>
+<div style="height: 10px; border-radius: 5px; background: #222831; overflow: hidden"><div style="width: 53%; height: 100%; background: #7E8896"></div></div>
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="color: #8B95A3">Encrypted volume (sda3)</span><span style="display: flex; gap: 6px"><span style="padding: 3px 8px; border-radius: 6px; background: #171C22; font-family: 'JetBrains Mono', monospace; font-size: 11px">/</span><span style="padding: 3px 8px; border-radius: 6px; background: #171C22; font-family: 'JetBrains Mono', monospace; font-size: 11px">/home</span></span></div>
+<div style="font-size: 12px; color: #8B95A3">Room for ~45 models of 2.3 GB</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>

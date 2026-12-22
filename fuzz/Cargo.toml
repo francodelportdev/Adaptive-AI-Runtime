@@ -1,0 +1,30 @@
+[package]
+name = "adaptive-runtime-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+adaptive-runtime-core = { path = "../crates/core" }
+
+# Kept out of the main workspace: it builds only on nightly with cargo-fuzz
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "gguf_local"
+path = "fuzz_targets/gguf_local.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gguf_remote"
+path = "fuzz_targets/gguf_remote.rs"
+test = false
+doc = false
+bench = false

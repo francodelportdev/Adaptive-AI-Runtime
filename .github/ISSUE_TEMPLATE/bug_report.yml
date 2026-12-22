@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work, or a plan or speed estimate is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The `adaptive-runtime` commands below show your home folder as `~` and hide disk encryption ids, so their output is safe to paste as is. The app's Hardware page and logs show full paths: check them before pasting. Never paste API keys or Hugging Face tokens.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected and the steps to repeat it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options: [AppImage, .deb, .rpm, Built from source]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: Fedora 45
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware
+      description: |
+        The output of `adaptive-runtime hardware`. The .deb and .rpm packages include this command. With the AppImage, paste what the Hardware page shows.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Plan
+      description: |
+        If a model is involved, the output of `adaptive-runtime plan <file.gguf>`, or of `adaptive-runtime hf plan <repo>` for one you have not downloaded.
+      render: json
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server logs
+      description: If a model failed to load or run, the logs shown in Chat.
+      render: text

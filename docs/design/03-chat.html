@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat with a running model</title>
+<!--
+Adaptive AI Runtime - UI redesign reference (static mockup, 1280x800 window).
+Design tokens:
+  bg #0A0C0F | sidebar #0E1115 | panel #12161B | panel-2 #171C22 | active #181D24
+  border #1C2128 | border-strong #2A313B | track #222831
+  text #E8EBEF | text-soft #C5CCD6 | muted #8B95A3
+  accent/ready #5EE6A8 | tight #F2B544 | danger #F2777A
+  weights #6AA8FF | kv-cache #B392F0 | overhead #7E8896
+Fonts: Space Grotesk (headings), Inter (UI text), JetBrains Mono (numbers, paths, code)
+Radius: 8 (controls), 10 (tiles), 14 (cards). Spacing scale: 4/8/12/16/24.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0C0F}
+a{color:#8B95A3}a:hover{color:#E8EBEF}
+</style>
+</head>
+<body>
+<div style="width: 1280px; height: 800px; display: flex; background: #0A0C0F; color: #E8EBEF; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden">
+
+<nav aria-label="Main" style="width: 232px; flex-shrink: 0; background: #0E1115; border-right: 1px solid #1C2128; display: flex; flex-direction: column; padding: 20px 14px; box-sizing: border-box; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 22px">
+<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" stroke="#5EE6A8" stroke-width="1.5"/><path d="M7 17V12M11 17V8M15 17V11M19 17V14" stroke="#5EE6A8" stroke-width="1.8" stroke-linecap="round"/></svg>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 14px">Adaptive</span><span style="font-size: 11px; color: #8B95A3">AI Runtime</span></div>
+</div>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Dashboard</a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z"/><path d="M2.5 4.5L8 7.5l5.5-3M8 7.5v7"/></svg>Models</a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 1.5v2.5M10 1.5v2.5M6 12v2.5M10 12v2.5M1.5 6h2.5M1.5 10h2.5M12 6h2.5M12 10h2.5"/></svg>Hardware</a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #E8EBEF; background: #181D24; box-shadow: inset 2px 0 0 #5EE6A8"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Chat</a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #8B95A3"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.5" fill="#0E1115"/><circle cx="10" cy="8" r="1.5" fill="#0E1115"/><circle cx="5" cy="12" r="1.5" fill="#0E1115"/></svg>Settings</a>
+<div style="flex-grow: 1"></div>
+<div style="border: 1px solid #1C2128; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #12161B">
+<div style="display: flex; align-items: center; justify-content: space-between"><span style="font-size: 11px; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">Runtime</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5EE6A8"><span style="width: 7px; height: 7px; border-radius: 50%; background: #5EE6A8"></span>Ready</span></div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">llama.cpp b13034</div>
+<div style="font-size: 12px; color: #8B95A3">CPU · AVX2 build</div>
+</div>
+</nav>
+
+<div style="flex-grow: 1; display: flex; flex-direction: column; min-width: 0">
+<header style="height: 56px; flex-shrink: 0; border-bottom: 1px solid #1C2128; display: flex; align-items: center; justify-content: space-between; padding: 0 28px">
+<div style="display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">Qwen3 4B Instruct 2507</h1><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8B95A3">Q4_K_M · CPU · 4,096 ctx</span></div>
+<div style="display: flex; gap: 10px"><button style="all: unset; cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid #2A313B; color: #E8EBEF">New chat</button><button style="all: unset; cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid #4A2A2C; color: #F2777A">Stop model</button></div>
+</header>
+
+<div style="flex-grow: 1; display: flex; min-height: 0">
+<div style="flex-grow: 1; display: flex; flex-direction: column; min-width: 0">
+<div style="flex-grow: 1; padding: 28px 40px; display: flex; flex-direction: column; gap: 22px; overflow: hidden">
+
+<div style="align-self: flex-end; max-width: 70%; padding: 11px 15px; border-radius: 14px 14px 4px 14px; background: #1A2330; font-size: 14px">hola, todo bien?</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 78%">
+<div style="font-size: 14px; line-height: 1.6; color: #E1E5EA">¡Hola! Sí, todo bien aquí, gracias por preguntar. ¿Y tú? ¿Cómo estás?</div>
+<div style="display: flex; gap: 14px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8B95A3"><span>prompt 7.2 t/s</span><span>gen 2.4 t/s</span><span>15 tok</span></div>
+</div>
+
+<div style="align-self: flex-end; max-width: 70%; padding: 11px 15px; border-radius: 14px 14px 4px 14px; background: #1A2330; font-size: 14px">probando modelos GGUF, para ver cual me agrada mas!!</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 78%">
+<div style="font-size: 14px; line-height: 1.6; color: #E1E5EA">¡Qué interesante! Probar modelos GGUF es una excelente forma de encontrar el que mejor se adapta a tus necesidades. ¿Te interesa usarlos para escritura, respuestas a preguntas, código o algo más creativo?</div>
+<div style="font-size: 14px; line-height: 1.6; color: #E1E5EA">Además, ¿qué hardware tienes? Eso influye en qué modelo te conviene en tamaño, rendimiento y eficiencia.<span style="display: inline-block; width: 7px; height: 15px; margin-left: 3px; vertical-align: -2px; background: #5EE6A8"></span></div>
+<div style="display: flex; gap: 14px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5EE6A8"><span>generating · 2.3 t/s</span><span style="color: #8B95A3">94 tok</span></div>
+</div>
+</div>
+
+<div style="padding: 0 40px 24px">
+<div style="display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #12161B; border: 1px solid #252B34">
+<label for="msg" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message</label>
+<textarea id="msg" rows="2" placeholder="Message Qwen3 4B…" style="flex-grow: 1; resize: none; border: none; outline: none; background: transparent; color: #E8EBEF; font-family: Inter, sans-serif; font-size: 14px; line-height: 1.5; padding: 4px 0"></textarea>
+<button style="all: unset; cursor: pointer; padding: 10px 14px; border-radius: 10px; border: 1px solid #2A313B; color: #E8EBEF; font-size: 13px">Cancel</button>
+</div>
+<div style="margin-top: 8px; font-size: 11px; color: #8B95A3">Runs locally. Nothing leaves this computer.</div>
+</div>
+</div>
+
+<aside aria-label="Session" style="width: 288px; flex-shrink: 0; border-left: 1px solid #1C2128; padding: 22px 20px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box">
+<h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #8B95A3; text-transform: uppercase; letter-spacing: 0.08em">Session</h2>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<div style="background: #12161B; border: 1px solid #1C2128; border-radius: 10px; padding: 12px"><div style="font-size: 11px; color: #8B95A3">Generation</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 20px; margin-top: 4px">2.3<span style="font-size: 11px; color: #8B95A3"> t/s</span></div></div>
+<div style="background: #12161B; border: 1px solid #1C2128; border-radius: 10px; padding: 12px"><div style="font-size: 11px; color: #8B95A3">Prompt</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 20px; margin-top: 4px">8.8<span style="font-size: 11px; color: #8B95A3"> t/s</span></div></div>
+</div>
+
+<div style="padding: 12px; border-radius: 10px; background: #1F1A10; border: 1px solid #3A2E14; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #F2B544">Below this machine's benchmark</span>
+<span style="font-size: 12px; color: #C5CCD6; line-height: 1.45">llama-bench measured 5.6 t/s here. Other apps may be using RAM or CPU.</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">Context used</span><span style="font-family: 'JetBrains Mono', monospace">216 / 4,096</span></div>
+<div style="height: 6px; border-radius: 3px; background: #222831; overflow: hidden"><div style="width: 5%; height: 100%; background: #B392F0"></div></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">RAM in use</span><span style="font-family: 'JetBrains Mono', monospace">3.1 GB</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #8B95A3">Threads</span><span style="font-family: 'JetBrains Mono', monospace">2</span></div>
+</div>
+
+<div style="margin-top: auto; border-top: 1px solid #1C2128; padding-top: 14px; display: flex; flex-direction: column; gap: 8px">
+<button style="all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: #E8EBEF; font-weight: 500">Server logs<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; line-height: 1.6; color: #8B95A3; background: #0E1115; border-radius: 8px; padding: 10px; white-space: pre-line">model loaded in 12.5 s
+listening on 127.0.0.1:46547
+n_slots = 1 · n_ctx = 4096</div>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</body>
+</html>

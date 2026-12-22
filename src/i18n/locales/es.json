@@ -1,0 +1,856 @@
+{
+  "app": {
+    "name": "Adaptive AI Runtime"
+  },
+  "nav": {
+    "label": "Navegación principal",
+    "dashboard": "Panel",
+    "models": "Modelos",
+    "chat": "Chat",
+    "hardware": "Hardware",
+    "settings": "Ajustes",
+    "collapse": "Contraer la barra lateral ({{shortcut}})",
+    "expand": "Expandir la barra lateral ({{shortcut}})"
+  },
+  "dashboard": {
+    "start": {
+      "title": "Primeros pasos",
+      "progress": "{{done}} de {{total}} hechos",
+      "hide": "Ocultar",
+      "show": "Mostrar primeros pasos",
+      "done": "hecho",
+      "todo": "pendiente",
+      "steps": {
+        "backend": {
+          "title": "Instalar un backend",
+          "detail": "llama.cpp ejecuta los modelos. Elige la versión para tu hardware."
+        },
+        "model": {
+          "title": "Descargar un primer modelo",
+          "detail": "Elige una de las sugerencias o busca en Hugging Face."
+        },
+        "speed": {
+          "title": "Medir la velocidad",
+          "detail": "Una prueba breve convierte las estimaciones en números de este equipo."
+        },
+        "chat": {
+          "title": "Tener un primer chat",
+          "detail": "Carga un modelo y envíale un mensaje."
+        }
+      }
+    },
+    "machine": {
+      "title": "Tu equipo",
+      "loading": "Leyendo el hardware…",
+      "error": "No se pudo leer el hardware.",
+      "threads_one": "{{count}} hilo",
+      "threads_other": "{{count}} hilos",
+      "gpu": "{{name}} ({{vram}})",
+      "dedicatedGpu": "GPU dedicada",
+      "noGpu": "sin GPU dedicada",
+      "goodFor": "bien para modelos de hasta ~{{dense}}B",
+      "goodForMoe": "bien para modelos de hasta ~{{dense}}B, o MoE de hasta ~{{moe}}B",
+      "tooSmall": "muy poca memoria para modelos locales",
+      "basisSpeed": "Tamaños a 4 bits por peso. El límite denso mantiene la velocidad medida por encima de 5 tok/s; los modelos MoE leen solo algunos expertos por token, así que los limita la memoria.",
+      "basisMemory": "Tamaños a 4 bits por peso, limitados por la memoria libre con las demás apps cerradas.",
+      "basisUnmeasured": "Tamaños a 4 bits por peso, limitados solo por la memoria. Los modelos grandes pueden ir lentos hasta que se mida la velocidad.",
+      "measure": "Mide la velocidad para una estimación mejor",
+      "powerSaving": {
+        "title": "El modo de ahorro de energía está activado",
+        "detail": "Tu sistema prefiere ahorrar energía ({{setting}}), lo que puede hacer que los modelos vayan mucho más lentos. Elige un modo de rendimiento en los ajustes del sistema; esta app nunca lo cambia."
+      }
+    },
+    "recommended": {
+      "title": "Recomendados para este equipo",
+      "more": "Más modelos",
+      "hint": "Para cada uso, el modelo seleccionado más grande que funciona desde la memoria a una velocidad usable aquí, comprobado en Q4_K_M o una cuantización de 4 bits similar.",
+      "loading": "Comprobando los modelos seleccionados en este equipo…",
+      "none": "Ninguno de los modelos seleccionados funciona bien aquí. Busca modelos más pequeños en Descubrir.",
+      "moe": "{{params}} MoE",
+      "speed": "Estimado ~{{speed}} tok/s",
+      "noSpeed": "Aún sin estimación de velocidad: mide la velocidad primero",
+      "download": "Descargar {{quant}}",
+      "downloading": "Descargando…",
+      "downloaded": "En tu biblioteca"
+    },
+    "status": {
+      "title": "Estado",
+      "model": "Modelo",
+      "loadModel": "Cargar un modelo",
+      "api": "API local",
+      "apiOn": "Activada",
+      "apiOff": "Desactivada",
+      "apiSettings": "Ajustes",
+      "disk": "Espacio libre para modelos",
+      "unknown": "Desconocido"
+    }
+  },
+  "settings": {
+    "language": {
+      "label": "Idioma",
+      "hint": "Elige el idioma de la interfaz."
+    },
+    "llamaServer": {
+      "hint": "Tiene prioridad sobre los backends gestionados. Úsala solo para tu propia compilación de llama.cpp.",
+      "checking": "Buscando llama-server…",
+      "sources": {
+        "settings": "Ruta personalizada",
+        "systemPath": "Encontrado en el PATH del sistema",
+        "managed": "Gestionado por la aplicación"
+      },
+      "browse": "Elegir archivo…",
+      "recheck": "Comprobar de nuevo",
+      "rejected": "Ese archivo no se guardó.",
+      "title": "Backend",
+      "name": "llama.cpp",
+      "active": "Activo",
+      "unavailable": "No disponible",
+      "build": "b{{build}}",
+      "unknownBuild": "compilación desconocida",
+      "label": "Ruta personalizada de llama-server",
+      "clearCustomPath": "Dejar de usar la ruta personalizada",
+      "activeSource": "Origen activo: {{source}}"
+    },
+    "sections": {
+      "label": "Secciones de ajustes",
+      "general": "General",
+      "backends": "Backends",
+      "localApi": "API local",
+      "huggingFace": "Hugging Face",
+      "about": "Acerca de"
+    },
+    "about": {
+      "title": "Acerca de",
+      "description": "IA local que se adapta a tu hardware.",
+      "version": "Versión",
+      "license": "Licencia",
+      "licenseName": "MIT",
+      "repository": "Código fuente en GitHub",
+      "support": "Apoya el proyecto",
+      "supportHint": "La aplicación es gratuita y no tiene versión de pago. Contar cómo funciona en tu equipo también ayuda.",
+      "donateSoon": "Donaciones: próximamente"
+    }
+  },
+  "languages": {
+    "en": "English",
+    "es": "Español"
+  },
+  "hardware": {
+    "refresh": "Actualizar",
+    "refreshing": "Actualizando…",
+    "loading": "Detectando hardware…",
+    "loadError": "No se pudo leer la información del hardware.",
+    "sectionError": "No se pudo leer esta sección: {{message}}",
+    "unknown": "Desconocido",
+    "yes": "Sí",
+    "no": "No",
+    "sections": {
+      "cpu": "CPU",
+      "memory": "Memoria",
+      "gpu": "GPU",
+      "storage": "Almacenamiento"
+    },
+    "cpu": {
+      "physicalCores": "Núcleos",
+      "logicalCores": "Hilos",
+      "baseFrequency": "Frec. base",
+      "simd": "Soporte SIMD",
+      "notSupported": "no disponible"
+    },
+    "memory": {
+      "usage": "{{percent}} en uso",
+      "diskSwap": "Swap en disco",
+      "zramSwap": "Swap zram",
+      "swapValue": "{{free}} libres de {{total}}",
+      "noSwap": "Ninguno",
+      "swapNotUsed": "El swap no se cuenta como memoria para los modelos."
+    },
+    "gpu": {
+      "none": "No se detectaron GPUs.",
+      "vendor": "Fabricante",
+      "memoryType": "Tipo de memoria",
+      "vramTotal": "VRAM total",
+      "vramAvailable": "VRAM disponible",
+      "source": "Origen",
+      "vendors": {
+        "nvidia": "NVIDIA",
+        "amd": "AMD",
+        "intel": "Intel",
+        "other": "Otro"
+      },
+      "memoryTypes": {
+        "dedicated": "Dedicada",
+        "shared": "Compartida con la RAM del sistema",
+        "unknown": "Desconocido"
+      },
+      "sources": {
+        "nvml": "Driver de NVIDIA (NVML)",
+        "sysfs": "sysfs de Linux"
+      },
+      "usesSystemRam": "Ninguna, usa la RAM del sistema",
+      "usedForInference": "Se usa para inferencia"
+    },
+    "storage": {
+      "none": "No se detectaron discos.",
+      "removable": "Extraíble",
+      "types": {
+        "ssd": "SSD",
+        "hdd": "HDD",
+        "unknown": "Desconocido"
+      },
+      "mountPoints": "Puntos de montaje",
+      "freeOf": "{{free}} libres de {{total}}",
+      "encryptedVolume": "Volumen cifrado ({{device}})",
+      "mappedVolume": "Volumen mapeado ({{device}})"
+    },
+    "detectedAt": "Detectado a las {{time}}",
+    "free": "{{value}} libres",
+    "ofTotal": "de {{value}}",
+    "profile": {
+      "title": "Perfil de inferencia",
+      "cpu": "Inferencia en CPU",
+      "gpu": "Inferencia en GPU"
+    },
+    "power": {
+      "title": "El ahorro de energía de la CPU está activado",
+      "explanation": "Tu sistema prioriza el ahorro de energía ({{setting}}), lo que puede hacer que los modelos vayan mucho más lentos. Elige un modo de rendimiento en los ajustes del sistema para ir a toda velocidad; esta aplicación nunca lo cambia.",
+      "pluggedIn": "El equipo está enchufado.",
+      "onBattery": "El equipo funciona con batería."
+    }
+  },
+  "models": {
+    "analyzing": "Leyendo los metadatos del modelo…",
+    "empty": "Abre un archivo .gguf para ver cómo se ejecutaría en este equipo.",
+    "unknown": "Desconocido",
+    "errors": {
+      "notGguf": "Este archivo no es un modelo GGUF.",
+      "unsupportedVersion": "Esta versión de GGUF no está soportada.",
+      "truncated": "El archivo está incompleto o truncado.",
+      "corrupt": "El archivo está dañado.",
+      "io": "No se pudo leer el archivo.",
+      "task": "El análisis se interrumpió.",
+      "unknown": "No se pudo analizar el modelo."
+    },
+    "open": "Abrir modelo GGUF",
+    "openAnother": "Abrir otro modelo",
+    "layers_one": "{{count}} capa",
+    "layers_other": "{{count}} capas",
+    "contextMax": "{{value}} ctx máx.",
+    "tabs": {
+      "label": "Vistas de modelos",
+      "library": "Biblioteca",
+      "discover": "Descubrir"
+    },
+    "library": "Biblioteca",
+    "pick": "Elige un modelo de la biblioteca o abre un archivo .gguf.",
+    "source": {
+      "library": "Añadido a mano",
+      "external": "Archivo registrado",
+      "downloaded": "Descargado"
+    },
+    "missing": "Falta el archivo",
+    "notInLibrary": "Fuera de la biblioteca",
+    "planLoading": "Comprobando cómo se ejecutaría…",
+    "planUnavailable": "Sin plan disponible",
+    "delete": {
+      "deleteName": "Eliminar {{name}}",
+      "removeName": "Quitar {{name}} de la biblioteca",
+      "deleteTitle": "¿Eliminar {{name}}?",
+      "removeTitle": "¿Quitar {{name}} de la biblioteca?",
+      "deleteBody": "El archivo se elimina del disco y se liberan {{size}}. Para volver a usar el modelo tendrás que descargarlo otra vez.",
+      "removeBody": "El archivo no se elimina: se queda donde está y no se libera espacio.",
+      "confirm": "Eliminar y liberar {{size}}",
+      "remove": "Quitar de la biblioteca",
+      "loaded": "Este modelo está cargado. Detenlo primero.",
+      "notDownloaded": "Pusiste este archivo en la carpeta de modelos por tu cuenta, así que la aplicación no lo elimina.",
+      "errors": {
+        "notFound": "El modelo ya no está en la biblioteca.",
+        "notGguf": "Este archivo no es un modelo GGUF.",
+        "loaded": "Este modelo está cargado. Detenlo primero.",
+        "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero.",
+        "busy": "Hay una medición o una descarga en curso. Espera a que termine.",
+        "notDownloaded": "La aplicación solo elimina los modelos que descargó.",
+        "io": "No se pudo eliminar el archivo.",
+        "unknown": "Algo salió mal."
+      }
+    }
+  },
+  "recommendation": {
+    "title": "Plan de ejecución",
+    "loading": "Planificando cómo ejecutar este modelo…",
+    "why": "Por qué este plan",
+    "requiresClosingApps": "Requiere cerrar otras aplicaciones",
+    "status": {
+      "comfortable": "Holgado",
+      "tight": "Ajustado",
+      "runsFromDisk": "Usa el disco",
+      "exceedsRam": "Supera la RAM",
+      "doesNotFit": "No cabe"
+    },
+    "deviceMode": "Dispositivo",
+    "devices": {
+      "gpu": "GPU",
+      "hybrid": "GPU + CPU",
+      "cpu": "Solo CPU"
+    },
+    "gpuLayers": "Capas en GPU",
+    "contextSize": "Tamaño de contexto",
+    "threads": "Hilos de CPU",
+    "context": {
+      "label": "Tamaño de contexto",
+      "tokens": "{{value}} tokens",
+      "recommended": "recomendado",
+      "kvPerToken": "La caché KV crece {{value}} por token",
+      "use": "Usar contexto de {{value}}"
+    },
+    "memory": {
+      "ram": "RAM",
+      "vram": "VRAM",
+      "weights": "Pesos",
+      "kv": "Caché KV",
+      "overhead": "Sobrecarga",
+      "free": "Libre {{value}}",
+      "over": "Supera el presupuesto en {{value}}",
+      "availableNow": "{{value}} disponibles ahora",
+      "ofBudget": "de {{budget}} de presupuesto",
+      "ofBudgetClosingApps": "de {{budget}} de presupuesto, tras cerrar aplicaciones"
+    },
+    "reasons": {
+      "weightsFromFileSize": "Hay tipos de tensor desconocidos, así que el tamaño de los pesos se estima con el tamaño del archivo ({{fileSize}}) repartido entre las capas.",
+      "contextAtModelMax": "Usa el contexto completo del modelo: {{contextSize}} tokens.",
+      "contextMaxUnknown": "El modelo no declara su contexto máximo, así que solo se probaron tamaños estándar.",
+      "kvCacheLimitsContext": "Contexto limitado a {{contextSize}} de {{maxContext}} tokens: una caché KV mayor no cabría en memoria con margen suficiente.",
+      "contextLimitedToKeepGpuLayers": "Contexto limitado a {{contextSize}} de {{maxContext}} tokens para mantener {{gpuLayers}} capas en la GPU; un contexto mayor devolvería capas a la CPU.",
+      "layersTradedForContext": "{{tradedLayers}} capa(s) pasan de la GPU a la CPU para llegar a {{contextSize}} tokens de contexto (como máximo se ceden {{maxTraded}} para esto).",
+      "noDedicatedGpu": "No se encontró una GPU con VRAM dedicada conocida. Las GPU integradas aún no se usan, así que el modelo se ejecuta en la CPU.",
+      "fullOffload": "Las {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM, incluida su caché KV.",
+      "partialOffload": "{{gpuLayers}} de {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM; el resto se ejecuta en la CPU.",
+      "gpuTooSmall": "Una sola capa necesita {{needed}} de VRAM, más que el presupuesto de {{vramBudget}}, así que no se usa la GPU.",
+      "fitsComfortably": "Necesita {{used}} de RAM de un presupuesto de {{ramBudget}} y deja {{free}} libres.",
+      "tightFit": "Necesita {{used}} de RAM de un presupuesto de {{ramBudget}} y solo deja {{free}} libres.",
+      "closeAppsToFit": "Necesita {{used}} de RAM, más que los {{ramBudget}} disponibles ahora. Cabe en {{ramBudgetIfClosed}} si cierras otras aplicaciones.",
+      "exceedsRamMmap": "Los pesos ({{weights}}) no caben ni cerrando otras aplicaciones ({{ramBudgetIfClosed}}). Se pueden leer del disco a medida que se necesiten, pero será muy lento.",
+      "doesNotFit": "Solo la caché KV y los búferes necesitan {{needed}}, más que los {{ramBudgetIfClosed}} disponibles cerrando otras aplicaciones.",
+      "kvCacheSize": "La caché KV ocupa {{kvBytes}} con {{contextSize}} tokens (claves y valores F16 en todas las capas).",
+      "swapNotCounted": "El swap ({{swap}}) no se cuenta como memoria utilizable: ejecutar un modelo desde swap o zram es demasiado lento.",
+      "threadsFromPhysicalCores": "Usa {{threads}} hilos de CPU, uno por núcleo físico.",
+      "threadsUnknown": "Se desconoce el número de núcleos físicos, así que el número de hilos queda en manos del runtime.",
+      "backendWithoutGpu": "El backend activo no es compatible con GPU, así que el modelo se ejecuta en la CPU. Instala la variante {{variant}} en Ajustes para usar tu GPU.",
+      "threadsMeasured": "Usa {{threads}} hilos de CPU, el número más rápido medido en este equipo ({{speed}} tok/s).",
+      "cpuPowerSaving": "La CPU está en un modo de ahorro de energía ({{setting}}), lo que puede hacer las respuestas mucho más lentas. Elige un modo de rendimiento en los ajustes del sistema para ir a toda velocidad.",
+      "expertsSplit": "La atención y los demás pesos compartidos de las {{totalLayers}} capas están en la GPU, más los expertos de {{expertLayers}} capas, dentro del presupuesto de {{vramBudget}} de VRAM. Los demás expertos se ejecutan en la CPU, ya que cada token usa solo unos pocos.",
+      "sharedPartlyOnGpu": "Los pesos compartidos de {{gpuLayers}} de {{totalLayers}} capas caben en el presupuesto de {{vramBudget}} de VRAM; el resto se ejecuta en la CPU.",
+      "backendWithoutExpertPlacement": "Este backend no puede ubicar los expertos por separado, así que pasan capas enteras a la GPU. Una versión más nueva de llama.cpp aprovecharía mejor la VRAM.",
+      "runsFromDisk": "No todos los expertos caben en memoria: unos {{ramExperts}} quedan en RAM y {{diskExperts}} se leen del disco cuando hacen falta ({{disk}}). El sistema decide cuáles quedan en RAM.",
+      "diskSpeedMeasured": "Se espera que cada token lea {{perToken}} del disco ({{disk}}), medido a {{diskSpeed}}/s en lecturas aleatorias. Se supone que los tokens usan todos los expertos por igual y que los que no están en RAM se leen cada vez.",
+      "diskSpeedUnknown": "Se espera que cada token lea {{perToken}} del disco ({{disk}}), cuya velocidad aún no se midió. Las respuestas serán lentas.",
+      "contextLeavesRamForExperts": "Contexto de {{contextSize}} tokens, el menor tamaño recomendado: una caché KV mayor dejaría menos RAM para los expertos y obligaría a leer más del disco."
+    },
+    "errors": {
+      "model": "No se pudo leer el archivo del modelo.",
+      "missingMetadata": "Al modelo le faltan los metadatos necesarios para planificar la memoria.",
+      "hardwareUnavailable": "La información de memoria no está disponible.",
+      "invalidContext": "Tamaño de contexto no válido.",
+      "task": "La planificación se interrumpió.",
+      "unknown": "No se pudo planificar cómo ejecutar este modelo."
+    },
+    "speedNote": "Las velocidades son estimaciones; la real se muestra tras la primera respuesta.",
+    "tiles": {
+      "gpuLayers": "Capas GPU",
+      "context": "Contexto",
+      "threads": "Hilos"
+    },
+    "disks": {
+      "ssd": "SSD",
+      "hdd": "HDD",
+      "unknown": "Disco"
+    },
+    "tiers": {
+      "title": "Dónde están los pesos",
+      "estimate": "Generación estimada: ~{{speed}} tok/s",
+      "noEstimate": "Sin estimación de velocidad: falta medir alguna de las partes que se usan",
+      "perToken": "({{value}} leídos por token)"
+    },
+    "usability": {
+      "interactive": "Interactivo",
+      "usable": "Usable",
+      "slow": "Lento",
+      "batchOnly": "Solo por lotes",
+      "reply": "una respuesta de {{tokens}} tokens tarda ~{{time}}"
+    }
+  },
+  "runtime": {
+    "states": {
+      "stopped": "Detenido",
+      "starting": "Iniciando",
+      "loading": "Cargando modelo",
+      "ready": "Listo",
+      "error": "Error"
+    },
+    "logs": {
+      "title_one": "Registros ({{count}} línea)",
+      "title_other": "Registros ({{count}} líneas)",
+      "empty": "Todavía no hay salida."
+    },
+    "run": {
+      "button": "Ejecutar con este plan",
+      "starting": "Iniciando…",
+      "checkingBackend": "Buscando llama-server…",
+      "noBackend": "No se encontró llama-server. Instala un backend en Ajustes.",
+      "doesNotFit": "Este plan no cabe en memoria. Elige un contexto menor.",
+      "benchmarkRunning": "Espera a que termine la medición."
+    },
+    "errors": {
+      "backendNotFound": "No se encontró llama-server. Instala un backend en Ajustes.",
+      "backendInvalid": "llama-server no funciona. Revisa el backend en Ajustes.",
+      "planDoesNotFit": "El plan no cabe en memoria.",
+      "plan": "No se pudo planificar el modelo.",
+      "outOfMemory": "llama-server se quedó sin memoria al cargar el modelo. Prueba con menos contexto o menos capas en GPU.",
+      "modelLoadFailed": "llama-server no pudo cargar el archivo del modelo.",
+      "portInUse": "Otro programa ocupó el puerto. Inténtalo de nuevo.",
+      "exitedUnexpectedly": "llama-server se detuvo inesperadamente. Revisa los registros.",
+      "healthTimeout": "llama-server no estuvo listo a tiempo.",
+      "notRunning": "No hay ningún modelo en ejecución.",
+      "http": "La petición a llama-server falló.",
+      "settings": "No se pudieron guardar los ajustes.",
+      "io": "No se pudo iniciar llama-server.",
+      "unknown": "Algo salió mal.",
+      "benchmarkRunning": "Hay una medición en curso. Espera a que termine o cancélala.",
+      "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero."
+    },
+    "card": {
+      "title": "Runtime",
+      "checking": "Buscando llama-server…",
+      "missing": "llama-server no encontrado",
+      "unknownBuild": "llama.cpp, sin versión",
+      "build": "llama.cpp b{{build}}"
+    }
+  },
+  "chat": {
+    "noModel": "Ningún modelo cargado",
+    "stop": "Detener modelo",
+    "send": "Enviar",
+    "cancel": "Cancelar",
+    "placeholder": "Escribe un mensaje. Enter para enviar, Shift+Enter para nueva línea.",
+    "placeholderNotReady": "Ejecuta un modelo desde la página Modelos para empezar a chatear.",
+    "empty": "Todavía no hay mensajes.",
+    "cancelled": "Generación cancelada.",
+    "new": "Nuevo chat",
+    "contextMeta": "{{value}} ctx",
+    "message": "Mensaje",
+    "generating": "generando…",
+    "speedUnit": "tok/s",
+    "privacy": "Se ejecuta localmente. Nada sale de este equipo. La conversación no se guarda.",
+    "timings": {
+      "prompt": "prompt {{value}} tok/s",
+      "generation": "gen {{value}} tok/s",
+      "tokens": "{{value}} tok"
+    },
+    "session": {
+      "title": "Sesión",
+      "status": "Estado",
+      "generation": "Generación",
+      "prompt": "Prompt",
+      "measured": "Medido en la última respuesta.",
+      "notMeasured": "Se mide tras la primera respuesta.",
+      "automatic": "Automático"
+    }
+  },
+  "backends": {
+    "recommendedTitle": "Recomendado para este equipo",
+    "size": "Tamaño de descarga",
+    "checksum": "Suma de verificación",
+    "loading": "Buscando compilaciones de llama.cpp…",
+    "installRecommended": "Instalar recomendado",
+    "install": "Instalar",
+    "installed": "Instalado",
+    "otherVariants": "Otras variantes compatibles",
+    "checksumAvailable": "SHA-256 disponible",
+    "checksumMissing": "Sin suma de verificación publicada",
+    "installedTitle": "Backends instalados",
+    "noneInstalled": "No hay backends gestionados instalados.",
+    "buildVariant": "Compilación {{build}} · {{variant}}",
+    "active": "Activo",
+    "previous": "Anterior",
+    "installedOn": "Instalado el {{date}}",
+    "verified": "SHA-256 verificado",
+    "notVerified": "Sin verificar",
+    "setActive": "Activar",
+    "uninstall": "Desinstalar",
+    "cancel": "Cancelar",
+    "reasons": {
+      "nvidiaCuda": "GPU NVIDIA con VRAM dedicada: CUDA es compatible con tu controlador y tu GPU.",
+      "nvidiaVulkanFallback": "GPU NVIDIA sin compilación CUDA o controlador compatible: se usa Vulkan como alternativa.",
+      "dedicatedGpuVulkan": "GPU dedicada: Vulkan funciona con el controlador gráfico estándar.",
+      "appleMetal": "Apple Silicon: Metal usa la GPU integrada.",
+      "integratedGpuCpu": "Solo se encontró una GPU integrada, así que los modelos se ejecutan en la CPU.",
+      "noGpuCpu": "No se encontró ninguna GPU, así que los modelos se ejecutan en la CPU.",
+      "gpuBuildUnavailable": "Esta versión no tiene compilación de GPU para tu sistema, así que se usa la de CPU."
+    },
+    "progress": {
+      "preparing": "Preparando {{variant}}…",
+      "downloading": "Descargando {{variant}}: {{received}} de {{total}}",
+      "extracting": "Extrayendo {{variant}}…",
+      "validating": "Comprobando que {{variant}} funciona…"
+    },
+    "updates": {
+      "check": "Buscar actualizaciones",
+      "checking": "Buscando…",
+      "available": "La compilación {{latest}} está disponible. Tienes la {{current}}.",
+      "upToDate": "La compilación {{current}} está actualizada.",
+      "noneActive": "Última compilación: {{latest}}. No hay ningún backend gestionado activo."
+    },
+    "errors": {
+      "network": "No se pudo descargar desde GitHub. Revisa tu conexión.",
+      "rateLimited": "Se alcanzó el límite de peticiones de GitHub. Inténtalo de nuevo en una hora como máximo.",
+      "noMatchingAsset": "No se encontró una compilación de llama.cpp para este sistema.",
+      "checksumMismatch": "La descarga no coincide con su suma de verificación publicada y se eliminó.",
+      "extractionFailed": "No se pudo extraer la descarga.",
+      "validationFailed": "La compilación se descargó, pero no funciona en este equipo, así que se eliminó.",
+      "cancelled": "Instalación cancelada.",
+      "busy": "Hay otra instalación o desinstalación en curso.",
+      "inUse": "Este backend está ejecutando un modelo. Detenlo primero.",
+      "notInstalled": "Este backend no está instalado.",
+      "io": "No se pudo leer o escribir un archivo.",
+      "unknown": "Algo salió mal.",
+      "unverified": "Esta compilación no tiene suma de verificación publicada y no se puede verificar. Confirma para instalarla de todos modos."
+    },
+    "customPath": {
+      "title": "Se usa un llama-server personalizado",
+      "overrides": "Tiene prioridad sobre los backends gestionados.",
+      "clearForVariant": "El plan sugiere la variante {{variant}}. Quita la ruta personalizada para usarla.",
+      "managedReady": "Backend gestionado listo: compilación {{build}} ({{variant}}).",
+      "noManaged": "Todavía no hay un backend gestionado activo. Instala uno desde Ajustes para poder cambiar.",
+      "useManaged": "Usar backend gestionado"
+    },
+    "activeOverridden": "Seleccionado, sin usar",
+    "usingRecommended": "Usas el backend recomendado",
+    "updateTo": "Actualizar a la compilación {{build}}",
+    "vendorSoftware": {
+      "title": "Pueden necesitar software adicional",
+      "rocm": "Puede necesitar las bibliotecas ROCm de AMD, que esta aplicación no instala.",
+      "sycl": "Puede necesitar el entorno oneAPI de Intel, que esta aplicación no instala.",
+      "openvino": "Puede necesitar el entorno OpenVINO y los controladores de Intel, que esta aplicación no instala.",
+      "opencl": "Puede necesitar el controlador OpenCL del fabricante de la GPU, que esta aplicación no instala."
+    },
+    "unverifiedBadge": "Sin verificar",
+    "unverifiedConfirm": {
+      "title": "¿Instalar una compilación sin verificar?",
+      "body": "llama.cpp no publicó una suma de verificación para {{variant}}, así que la app no puede comprobar que la descarga sea el archivo que publicó el proyecto. Se ejecutará en tu computadora como un programa.",
+      "badge": "Quedará marcada como \"Sin verificar\" en tus backends instalados.",
+      "confirm": "Instalar sin verificar"
+    }
+  },
+  "benchmark": {
+    "starting": "Iniciando…",
+    "progress": "Midiendo: prueba {{run}} de {{total}}",
+    "cancel": "Cancelar",
+    "stopModelFirst": "Detén el modelo en ejecución para medir la velocidad.",
+    "generation": "Generación",
+    "prompt": "Prompt",
+    "unit": "tok/s",
+    "threads": {
+      "measured": "medido",
+      "estimated": "estimado",
+      "measure": "Medir",
+      "measureAgain": "Medir de nuevo",
+      "estimatedHint": "El número de hilos es una regla general. Mídelo para encontrar el más rápido para este modelo; cierra antes las aplicaciones pesadas.",
+      "measuredHint": "El número de hilos se midió con este modelo en este equipo."
+    },
+    "backends": {
+      "title": "Comparación de backends",
+      "hint": "Elige un modelo para comparar una variante con el backend en uso. Tú decides si cambiar.",
+      "installAndBenchmark": "Instalar y medir",
+      "benchmark": "Medir",
+      "unmanaged": "llama-server personalizado",
+      "inUse": "En uso",
+      "tested": "Probado",
+      "use": "Usar {{variant}}",
+      "verdict": {
+        "activeFaster": "{{active}} es más rápido en este equipo. Sigue usándolo.",
+        "candidateFaster": "{{candidate}} es más rápido en este equipo.",
+        "similar": "Ambos son casi igual de rápidos, así que no hace falta cambiar."
+      },
+      "measured": {
+        "faster": "Medido: {{percent}} más rápido que {{other}} en este equipo",
+        "slower": "Medido: {{percent}} más lento que {{other}} en este equipo",
+        "similar": "Medido: casi igual de rápido que {{other}} en este equipo",
+        "detail": "{{own}} frente a {{other}} tok/s · {{model}} · compilación {{build}} · {{date}}"
+      }
+    },
+    "errors": {
+      "modelLoaded": "Detén el modelo en ejecución antes de medir.",
+      "busy": "Hay otra medición en curso.",
+      "cancelled": "Medición cancelada.",
+      "unavailable": "Este backend no incluye llama-bench, así que no se puede medir su velocidad.",
+      "failed": "La medición falló.",
+      "invalidThreads": "Número de hilos no válido.",
+      "plan": "No se pudo planificar el modelo.",
+      "backend": "No se encontró un backend que funcione. Revisa Ajustes.",
+      "io": "No se pudo leer o escribir un archivo.",
+      "unknown": "Algo salió mal.",
+      "timedOut": "La medición tardó demasiado. Este backend es muy lento o no funciona bien en este equipo.",
+      "diskUnknown": "No se pudo identificar el disco que contiene este archivo.",
+      "fileTooSmall": "El archivo es demasiado pequeño para medir el disco. Usa uno de al menos 256 MB.",
+      "cacheNotAvoided": "Este disco no se puede medir de forma fiable con este archivo, porque el sistema lo leería de la memoria. Prueba con un archivo mayor que la RAM libre."
+    },
+    "disk": {
+      "measure": "Medir disco",
+      "measureAgain": "Medir de nuevo",
+      "unmeasuredHint": "Mide este disco para estimar la velocidad. Solo lee el archivo del modelo y tarda hasta 20 segundos.",
+      "measuredHint": "La velocidad del disco se midió en este equipo."
+    }
+  },
+  "localApi": {
+    "title": "API local",
+    "loading": "Cargando…",
+    "hint": "Permite que otras aplicaciones de este equipo usen tus modelos con una API compatible con OpenAI. Solo escucha en 127.0.0.1.",
+    "status": {
+      "running": "En marcha",
+      "failed": "No está en marcha",
+      "off": "Apagada"
+    },
+    "baseUrl": "URL base",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar",
+    "port": "Puerto",
+    "invalidPort": "Usa un puerto entre {{min}} y {{max}}.",
+    "apiKey": "Clave de API",
+    "noKey": "Sin clave",
+    "generate": "Generar",
+    "keyHint": "Opcional en este equipo. Si la defines, las aplicaciones deben enviarla como \"Authorization: Bearer <clave>\". Se guarda en el llavero del sistema.",
+    "turnOn": "Activar",
+    "turnOff": "Desactivar",
+    "save": "Guardar",
+    "saveAndRestart": "Guardar y reiniciar",
+    "errors": {
+      "apiKeyRequired": "Se necesita una clave de API para esta dirección.",
+      "invalidOrigin": "Un origen permitido no es válido.",
+      "portInUse": "Otro programa usa ese puerto. Elige otro.",
+      "bind": "La API no pudo escuchar en ese puerto.",
+      "locked": "Otro proceso, como el servidor de línea de comandos, está gestionando los modelos. Detenlo primero.",
+      "runtime": "La API no pudo iniciarse.",
+      "settings": "No se pudieron guardar los ajustes.",
+      "unknown": "Algo salió mal.",
+      "keyring": "El llavero del sistema no está disponible, así que no se puede guardar ni leer la clave de API. Desbloquea o configura el llavero (en Linux, un Secret Service como GNOME Keyring o KWallet) y vuelve a intentarlo. Mientras tanto la API queda apagada y ninguna clave se escribe en texto plano."
+    }
+  },
+  "hf": {
+    "search": {
+      "title": "Hugging Face",
+      "label": "Buscar modelos",
+      "placeholder": "p. ej. Qwen3 4B",
+      "submit": "Buscar",
+      "hint": "Modelos GGUF de generación de texto de Hugging Face.",
+      "searching": "Buscando…",
+      "none": "No se encontraron modelos GGUF.",
+      "results": "Resultados de la búsqueda"
+    },
+    "downloads": "{{value}} descargas",
+    "noLicense": "Sin licencia",
+    "gate": {
+      "auto": "Restringido",
+      "manual": "Restringido · revisado"
+    },
+    "detail": "Detalles del modelo",
+    "empty": "Busca en Hugging Face y elige un repositorio para ver qué cuantización funciona mejor aquí.",
+    "analyzing": "Leyendo la cabecera de cada cuantización…",
+    "headerOnly": "Los planes salen de la cabecera de cada archivo, leída con pequeñas peticiones por rangos; no se descarga nada más hasta que eliges un archivo.",
+    "openRepo": "Abrir en Hugging Face",
+    "openLicense": "Revisar la licencia en Hugging Face",
+    "gatedHelp": "Acepta la licencia en la página del modelo con tu cuenta y luego añade en Ajustes un token de Hugging Face con permiso de lectura.",
+    "nothingFits": "Ninguna cuantización de este modelo funciona bien en este equipo.",
+    "noQuants": "Este repositorio no tiene ningún modelo de texto GGUF completo.",
+    "recommended": "Recomendado",
+    "parts_one": "{{count}} archivo",
+    "parts_other": "{{count}} archivos",
+    "context": "{{value}} ctx",
+    "planFailed": "No se pudo leer la cabecera",
+    "planUnavailable": "Sin plan",
+    "inLibrary": "En la biblioteca",
+    "download": "Descargar",
+    "resume": "Reanudar",
+    "pause": "Pausar",
+    "discard": "Descartar",
+    "dismiss": "Cerrar",
+    "paused": "En pausa",
+    "downloadsTitle": "Descargas",
+    "downloaded": "{{id}} ya está en la biblioteca.",
+    "showInLibrary": "Ver en la biblioteca",
+    "table": {
+      "quant": "Cuantización",
+      "size": "Tamaño",
+      "quality": "Calidad",
+      "plan": "En este equipo",
+      "actions": "Acciones",
+      "speed": "Velocidad"
+    },
+    "progress": {
+      "checking": "Comprobando el espacio en disco",
+      "downloading": "Descargando",
+      "verifying": "Verificando SHA-256",
+      "done": "Listo",
+      "bytes": "{{received}} de {{total}}"
+    },
+    "quality": {
+      "original": {
+        "label": "Original",
+        "note": "Pesos sin cuantizar; el archivo más grande"
+      },
+      "nearOriginal": {
+        "label": "Casi original",
+        "note": "8 y 6 bits; muy cerca del original"
+      },
+      "high": {
+        "label": "Alta",
+        "note": "5 bits; pérdida pequeña"
+      },
+      "balanced": {
+        "label": "Equilibrada",
+        "note": "4 bits; el equilibrio habitual entre tamaño y calidad"
+      },
+      "low": {
+        "label": "Baja",
+        "note": "3 bits; pérdida apreciable"
+      },
+      "veryLow": {
+        "label": "Muy baja",
+        "note": "1 y 2 bits; solo si no cabe nada mayor"
+      },
+      "unknown": {
+        "label": "Desconocida",
+        "note": "Cuantización no reconocida"
+      }
+    },
+    "token": {
+      "title": "Token de Hugging Face",
+      "hint": "Solo hace falta para modelos restringidos. Se guarda en el llavero del sistema, nunca en un archivo, y solo se envía a Hugging Face.",
+      "label": "Token",
+      "replace": "Sustituir el token guardado",
+      "save": "Guardar token",
+      "remove": "Quitar token",
+      "saved": "Guardado en el llavero",
+      "none": "Sin token",
+      "failed": "El llavero del sistema no pudo guardar el token."
+    },
+    "errors": {
+      "rateLimited": "Hugging Face está limitando las peticiones. Vuelve a intentarlo en {{seconds}} segundos.",
+      "gated": "Este modelo está restringido: tu cuenta necesita acceso antes de poder descargarlo.",
+      "notFound": "Este modelo no existe en Hugging Face o es privado.",
+      "invalidToken": "Hugging Face rechazó el token guardado. Sustitúyelo en Ajustes.",
+      "http": "Hugging Face devolvió un error.",
+      "network": "No se pudo conectar con Hugging Face. Comprueba la conexión y vuelve a intentarlo.",
+      "invalidResponse": "Hugging Face envió una respuesta inesperada.",
+      "headerTooLarge": "La cabecera del modelo es demasiado grande para analizarla.",
+      "quantNotFound": "Esa cuantización ya no está en el repositorio.",
+      "diskSpace": "No hay suficiente espacio libre en disco para esta descarga.",
+      "checksumMismatch": "El archivo descargado no coincide con su suma de verificación publicada y se ha borrado. Vuelve a intentarlo.",
+      "busy": "Hay otra descarga en curso.",
+      "cancelled": "La descarga se ha pausado.",
+      "model": "No se pudo leer la cabecera del modelo.",
+      "plan": "No se pudo leer el hardware de este equipo.",
+      "library": "No se pudo añadir el modelo a la biblioteca.",
+      "keyring": "No se pudo leer el llavero del sistema.",
+      "settings": "No se pudieron leer los ajustes.",
+      "io": "No se pudo escribir el archivo.",
+      "unknown": "Algo ha fallado."
+    },
+    "reason": {
+      "fastest": "Recomendado: {{quant}} ({{status}}), el archivo más rápido que funciona aquí.",
+      "keepsSpeed": "Recomendado: {{quant}} ({{status}}), la mejor calidad que conserva el mayor contexto y al menos el {{min}}% de la velocidad del archivo más rápido.",
+      "balanced": "Recomendado: {{quant}} ({{status}}), la mejor calidad hasta {{ceiling}} que conserva el mayor contexto. Mide la velocidad de un modelo para valorar los archivos más grandes según su velocidad.",
+      "bestQuality": "Recomendado: {{quant}} ({{status}}), la mejor calidad que funciona aquí.",
+      "largestContext": "Recomendado: {{quant}} ({{status}}), el archivo que permite el mayor contexto."
+    },
+    "speedSource": "Las velocidades se estiman a partir de tus {{bandwidth}} GB/s medidos: en la CPU, la generación se ralentiza en proporción a los pesos leídos por token. Las diferencias de velocidad se estiman igual.",
+    "noSpeed": "Aún no se ha medido la velocidad en este equipo, así que no se muestran velocidades. Las diferencias de velocidad se estiman a partir de los pesos que lee cada archivo por token.",
+    "speed": "~{{value}} tok/s",
+    "tradeoff": {
+      "summary": "{{quant}} frente a {{other}}: {{parts}}.",
+      "quality": {
+        "higher": "más calidad",
+        "same": "misma calidad",
+        "lower": "menos calidad"
+      },
+      "faster": "un {{percent}}% más rápido",
+      "slower": "un {{percent}}% más lento",
+      "sameSpeed": "misma velocidad",
+      "context": "contexto de {{size}} en vez de {{other}}",
+      "sameContext": "mismo contexto ({{size}})"
+    },
+    "priority": {
+      "label": "Recomendar por",
+      "saveFailed": "No se pudo guardar la prioridad.",
+      "options": {
+        "speed": "Velocidad",
+        "balanced": "Equilibrio",
+        "quality": "Calidad",
+        "context": "Contexto"
+      },
+      "hints": {
+        "speed": "El archivo más rápido que funciona holgado",
+        "balanced": "Más calidad conservando el mayor contexto y casi toda la velocidad",
+        "quality": "La mejor calidad que funciona holgada",
+        "context": "El archivo que permite el mayor contexto"
+      }
+    },
+    "fit": {
+      "checking": "Comprobando…",
+      "unknown": "Ajuste desconocido",
+      "noQuant": "Sin modelo GGUF",
+      "status": "{{quant}}: {{status}}",
+      "speed": "~{{speed}} tok/s"
+    },
+    "use": {
+      "chat": "Chat general",
+      "coding": "Programación",
+      "reasoning": "Razonamiento",
+      "lightweight": "Ligeros"
+    },
+    "curated": {
+      "title": "Sugerencias",
+      "hint": "Modelos de Hugging Face elegidos a mano, comprobados en este equipo a medida que aparecen en pantalla.",
+      "back": "Volver a las sugerencias"
+    },
+    "filters": {
+      "label": "Filtros",
+      "size": "Tamaño",
+      "license": "Licencia",
+      "use": "Uso",
+      "architecture": "Arquitectura",
+      "sort": "Ordenar por",
+      "any": "Cualquiera",
+      "otherLicense": "Otra",
+      "dense": "Denso",
+      "moe": "MoE",
+      "fits": "Cabe en este equipo",
+      "reset": "Quitar filtros",
+      "noneMatch": "Ningún modelo coincide con estos filtros.",
+      "useHint": "El uso se deduce del nombre y el tamaño del repo; Hugging Face no lo etiqueta.",
+      "sizes": {
+        "any": "Cualquiera",
+        "upTo2": "Hasta 2B",
+        "2to5": "2–5B",
+        "5to10": "5–10B",
+        "10to20": "10–20B",
+        "20to40": "20–40B",
+        "over40": "Más de 40B"
+      },
+      "sorts": {
+        "downloads": "Descargas",
+        "likes": "Me gusta",
+        "lastModified": "Actualizados recientemente"
+      }
+    }
+  },
+  "common": {
+    "cancel": "Cancelar"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
+  }
+}

@@ -1,24 +1,54 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "adaptativeairuntime",
+  "productName": "Adaptive AI Runtime",
   "version": "0.1.0",
-  "identifier": "com.francodelport.adaptativeairuntime",
+  "identifier": "com.francodelport.adaptive-ai-runtime",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "bun run build",
-    "frontendDist": "../dist"
+    "frontendDist": "../dist",
+    "beforeBundleCommand": "cargo build --release --locked -p adaptive-runtime-cli"
   },
   "app": {
     "windows": [
       {
-        "title": "adaptativeairuntime",
-        "width": 800,
-        "height": 600
+        "title": "Adaptive AI Runtime",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "maximized": true,
+        "decorations": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' data:",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-src": "'none'",
+        "frame-ancestors": "'none'"
+      },
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data:",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-src": "'none'"
+      },
+      "freezePrototype": true
     }
   },
   "bundle": {
@@ -30,6 +60,23 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "category": "Utility",
+    "shortDescription": "Local AI that adapts to your hardware",
+    "longDescription": "Runs AI models locally, plans them for the hardware you have and estimates their speed before you download them.",
+    "license": "MIT",
+    "homepage": "https://github.com/francodelportdev/Adaptive-AI-Runtime",
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/bin/adaptive-runtime": "../target/release/adaptive-runtime"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/bin/adaptive-runtime": "../target/release/adaptive-runtime"
+        }
+      }
+    }
   }
 }
