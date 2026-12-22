@@ -67,6 +67,18 @@ Ids come from the file name, lowercased: `Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.ggu
 - llama-server, which the API starts behind it, requires a random key created for each launch,
   so web pages cannot reach it directly on its own port.
 
+## Timeouts
+
+The API stops waiting on clients that are too slow, so a stalled program cannot hold connections
+open. These are the defaults (`Timeouts` in `ServerConfig`):
+
+| Limit | Default | What happens |
+| --- | --- | --- |
+| Idle connection | 60 s | A connection with no request in progress, including one that never sends anything, is closed. Loading a model or streaming an answer does not count as idle. |
+| Request headers | 10 s | Headers must arrive complete within this time from their first byte; otherwise the connection is closed. |
+| Request body | 30 s | The body (at most 2 MB) must arrive within this time; otherwise 408 `body_timeout`. |
+| Response start | 30 min | The response must begin within this time; otherwise 408. Loads wait for the model (up to the app's 10-minute health timeout by default), and a non-streamed chat waits for the whole answer, hence the long limit. A streamed answer is never cut once it starts. |
+
 ## Endpoints
 
 | Method | Path | Purpose |

@@ -1,6 +1,7 @@
 mod error;
 mod guard;
 mod routes;
+mod serve;
 mod state;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -11,16 +12,18 @@ use adaptive_runtime_core::Engine;
 use adaptive_runtime_core::runtime::RuntimeError;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 
 pub use adaptive_runtime_core::runtime::LocalApiSettings;
 pub use error::ApiError;
+pub use serve::Timeouts;
 
 use state::ApiState;
 
@@ -40,6 +43,7 @@ pub struct ServerConfig {
     pub cors_origins: Vec<String>,
     // Full paths and device names in responses; by default the home folder shows as ~
     pub show_paths: bool,
+    pub timeouts: Timeouts,
 }
 
 // The key never appears in logs or panic messages
@@ -51,6 +55,7 @@ impl std::fmt::Debug for ServerConfig {
             .field("api_key", &self.api_key.as_ref().map(|_| "<hidden>"))
             .field("cors_origins", &self.cors_origins)
             .field("show_paths", &self.show_paths)
+            .field("timeouts", &self.timeouts)
             .finish()
     }
 }
@@ -63,6 +68,7 @@ impl Default for ServerConfig {
             api_key: None,
             cors_origins: Vec::new(),
             show_paths: false,
+            timeouts: Timeouts::default(),
         }
     }
 }
@@ -129,12 +135,7 @@ impl LocalServer {
         engine.claim_runtime()?;
 
         let (shutdown, signal) = oneshot::channel::<()>();
-        let task = tokio::spawn(async move {
-            let serve = axum::serve(listener, router).with_graceful_shutdown(async move {
-                let _ = signal.await;
-            });
-            let _ = serve.await;
-        });
+        let task = tokio::spawn(serve::serve(listener, router, config.timeouts, signal));
         Ok(Self {
             addr,
             engine,
@@ -184,6 +185,11 @@ pub fn router(engine: Arc<Engine>, config: &ServerConfig) -> Result<Router, Serv
         .fallback(routes::fallback)
         .with_state(state)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(RequestBodyTimeoutLayer::new(config.timeouts.body))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            config.timeouts.response,
+        ))
         .layer(middleware::from_fn_with_state(key.clone(), authorize))
         .layer(middleware::from_fn_with_state(
             guard::Guard::new(config.host, key.is_some(), &config.cors_origins),

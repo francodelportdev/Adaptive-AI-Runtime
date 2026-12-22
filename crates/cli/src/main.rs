@@ -202,6 +202,7 @@ fn run(command: Command, show_paths: bool) -> Result<(), Box<dyn Error>> {
                     api_key: None,
                     cors_origins,
                     show_paths,
+                    ..ServerConfig::default()
                 },
                 source,
             )

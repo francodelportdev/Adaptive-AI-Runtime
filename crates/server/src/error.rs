@@ -76,12 +76,16 @@ impl ApiError {
         error
     }
 
-    // Keeps 413 for bodies over the size limit; any other malformed body is a 400
+    // Keeps 413 for bodies over the size limit and 408 for bodies sent too slowly; any other
+    // malformed body is a 400
     pub fn invalid_body(code: &'static str, rejection: JsonRejection) -> Self {
         let mut error = Self::invalid_request(code, rejection.body_text());
         if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
             error.status = StatusCode::PAYLOAD_TOO_LARGE;
             error.code = "body_too_large";
+        } else if caused_by_timeout(&rejection) {
+            error.status = StatusCode::REQUEST_TIMEOUT;
+            error.code = "body_timeout";
         }
         error
     }
@@ -175,4 +179,15 @@ impl IntoResponse for ApiError {
         }
         (self.status, Json(json!({ "error": body }))).into_response()
     }
+}
+
+fn caused_by_timeout(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut current = Some(error);
+    while let Some(error) = current {
+        if error.is::<tower_http::timeout::TimeoutError>() {
+            return true;
+        }
+        current = error.source();
+    }
+    false
 }

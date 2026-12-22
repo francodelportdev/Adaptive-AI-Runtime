@@ -23,7 +23,11 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror = "2.0.21"
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time", "macros"] }
-tower-http = { version = "0.7.1", features = ["cors"] }
+tower-http = { version = "0.7.1", features = ["cors", "timeout"] }
+hyper = "1.13.0"
+http-body = "1.0.1"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+hyper-util = { version = "0.1.21", features = ["server-auto", "service", "tokio", "http1", "http2"] }
 
 [dev-dependencies]
 adaptive-runtime-core = { workspace = true, features = ["test-support"] }

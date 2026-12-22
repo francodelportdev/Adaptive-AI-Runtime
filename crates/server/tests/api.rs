@@ -1,10 +1,11 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use adaptive_runtime_core::model::GgufBuilder;
 use adaptive_runtime_core::{AppPaths, Engine};
-use adaptive_runtime_server::{LocalServer, ServerConfig, ServerError};
+use adaptive_runtime_server::{LocalServer, ServerConfig, ServerError, Timeouts};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -519,4 +520,96 @@ async fn hides_the_home_folder_unless_asked() {
     let _ = std::fs::remove_dir_all(&dir);
     setup.engine.stop().await;
     let _ = std::fs::remove_dir_all(&setup.root);
+}
+
+// Reads until the server closes the connection or `limit` passes; None if it stayed open
+async fn read_until_closed(stream: &mut tokio::net::TcpStream, limit: Duration) -> Option<String> {
+    use tokio::io::AsyncReadExt;
+    let mut received = Vec::new();
+    let read = tokio::time::timeout(limit, stream.read_to_end(&mut received)).await;
+    match read {
+        Ok(_) => Some(String::from_utf8_lossy(&received).into_owned()),
+        Err(_) => None,
+    }
+}
+
+#[tokio::test]
+async fn closes_slow_and_stalled_connections() {
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpStream;
+
+    let setup = Setup::new("timeouts").await;
+    let timeouts = Timeouts {
+        headers: Duration::from_millis(300),
+        idle: Duration::from_millis(300),
+        body: Duration::from_millis(300),
+        ..Timeouts::default()
+    };
+    let server = LocalServer::start(
+        Arc::clone(&setup.engine),
+        ServerConfig {
+            port: 0,
+            timeouts,
+            ..ServerConfig::default()
+        },
+    )
+    .await
+    .expect("server");
+    let limit = Duration::from_secs(5);
+
+    // Headers that never end
+    let mut slow = TcpStream::connect(server.addr()).await.expect("connect");
+    slow.write_all(b"GET /v1/models HTTP/1.1\r\nHost: localhost\r\n")
+        .await
+        .expect("write");
+    assert!(
+        read_until_closed(&mut slow, limit).await.is_some(),
+        "headers"
+    );
+
+    // A connection that never sends anything
+    let mut silent = TcpStream::connect(server.addr()).await.expect("connect");
+    assert!(
+        read_until_closed(&mut silent, limit).await.is_some(),
+        "silent"
+    );
+
+    // A kept-alive connection that goes quiet after its first request
+    let mut idle = TcpStream::connect(server.addr()).await.expect("connect");
+    idle.write_all(b"GET /v1/models HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .expect("write");
+    let answer = read_until_closed(&mut idle, limit).await.expect("closed");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(answer.contains("\"object\""), "{answer}");
+
+    // A body that stops halfway
+    let mut stalled = TcpStream::connect(server.addr()).await.expect("connect");
+    stalled
+        .write_all(
+            b"POST /v1/runtime/load HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"model\"",
+        )
+        .await
+        .expect("write");
+    let answer = read_until_closed(&mut stalled, limit)
+        .await
+        .expect("closed");
+    assert!(answer.starts_with("HTTP/1.1 408"), "{answer}");
+    assert!(answer.contains("body_timeout"), "{answer}");
+
+    // A load longer than the idle limit is not cut: only time between requests counts
+    let started = std::time::Instant::now();
+    let (status, body) = json_of(
+        reqwest::Client::new()
+            .post(url(&server, "/v1/runtime/load"))
+            .json(&json!({ "model": "tiny-model" }))
+            .send()
+            .await
+            .expect("send"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    eprintln!("load took {:?}", started.elapsed());
+
+    setup.finish(server).await;
 }
