@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Builds every installer and keeps them as workflow artifacts, to test before tagging; it
+  # skips the tag check and never creates a release
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,11 +29,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag matches the version
+      - name: Read the version and check that the tag matches it
         id: version
         run: |
           version=$(jq -r .version src-tauri/tauri.conf.json)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
             exit 1
           fi
@@ -47,7 +50,7 @@ jobs:
       - run: bun run tauri build --bundles ${{ matrix.bundles }}
       - name: Collect the installers with release names
         run: scripts/collect-release-assets.sh ${{ matrix.platform }} ${{ steps.version.outputs.version }} dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.platform }}
           path: dist/*
@@ -55,12 +58,13 @@ jobs:
 
   release:
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: installers-*
           path: dist
