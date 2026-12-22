@@ -20,9 +20,13 @@ jobs:
           - platform: linux
             os: ubuntu-22.04
             bundles: appimage,deb,rpm
+            extra-config: ""
           - platform: windows
             os: windows-latest
             bundles: nsis,msi
+            # Adds the CLI to the installer; kept out of tauri.windows.conf.json because tauri-build
+            # requires every resource to exist, which would break cargo check and plain builds
+            extra-config: --config src-tauri/tauri.windows.bundle.json
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -46,8 +50,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # Also builds the CLI (beforeBundleCommand), which the packages ship next to the app
-      - run: bun run tauri build --bundles ${{ matrix.bundles }}
+      # The packages ship the CLI next to the app, so it must exist before the app is built
+      - run: cargo build --release --locked -p adaptive-runtime-cli
+      - run: bun run tauri build --bundles ${{ matrix.bundles }} ${{ matrix.extra-config }}
       - name: Collect the installers with release names
         run: scripts/collect-release-assets.sh ${{ matrix.platform }} ${{ steps.version.outputs.version }} dist
       - uses: actions/upload-artifact@v7

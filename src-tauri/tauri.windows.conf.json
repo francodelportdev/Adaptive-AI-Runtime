@@ -1,9 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "resources": {
-      "../target/release/adaptive-runtime.exe": "adaptive-runtime.exe"
-    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",
