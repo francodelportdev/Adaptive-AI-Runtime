@@ -67,6 +67,18 @@ pub struct ModelOverview {
     pub plan: Option<Plan>,
 }
 
+// Debug builds can point at a local mirror, to try downloads over a connection that drops.
+// Release builds always use Hugging Face
+fn hf_url_override() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var("ADAPTIVE_RUNTIME_HF_URL")
+            .ok()
+            .filter(|url| !url.is_empty())
+    } else {
+        None
+    }
+}
+
 // One download at a time, so they do not compete for bandwidth and disk
 #[derive(Default)]
 struct DownloadSlot {
@@ -667,7 +679,11 @@ impl Engine {
             }
             None => None,
         };
-        HfClient::new(HF_URL, token)
+        match hf_url_override() {
+            // The saved token belongs to Hugging Face, never to a local mirror
+            Some(base) => HfClient::new(&base, None),
+            None => HfClient::new(HF_URL, token),
+        }
     }
 
     pub async fn hf_search(

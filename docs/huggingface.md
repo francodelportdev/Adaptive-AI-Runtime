@@ -58,6 +58,9 @@ These follow llama.cpp's own descriptions of its quantization types. They are qu
 - Each file is checked against its published SHA-256. A mismatch deletes the file.
 - Finished files go to `models/<owner>--<repo>/`. The models list records the repo, commit and quantization, and the model appears in the library.
 - One download runs at a time.
+- A connection that drops mid-download reconnects by itself and continues from the last byte: up to 5 attempts in a row, waiting 1, 2, 4, 8 and 16 s. Any new byte resets the count. Only then does the download pause, with its progress saved.
+- Cancelling stops the transfer and deletes the unfinished parts; pausing keeps them.
+- Debug builds read `ADAPTIVE_RUNTIME_HF_URL` to use a local mirror instead of Hugging Face, for example to try downloads over a connection that drops. The saved token is never sent to it, and release builds ignore the variable.
 
 ## Gated repos and the token
 
