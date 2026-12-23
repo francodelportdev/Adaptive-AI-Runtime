@@ -57,12 +57,8 @@ export function ModelsPage({
   return (
     <>
       <PageHeader title={t("nav.models")} />
-<<<<<<< HEAD
       <PageBody scroll={tab === "library"}>
-=======
-      <PageBody>
         <NoBackendNotice onOpenSettings={onOpenSettings} />
->>>>>>> fix/first-run-downloads
         <div role="tablist" aria-label={t("models.tabs.label")} className="flex gap-1 border-b border-border">
           {TABS.map((id) => (
             <button
@@ -109,14 +105,9 @@ function DiscoverTab({ repo, onSelect, library }: DiscoverTabProps) {
   return (
     <div className="flex min-h-0 flex-1 gap-6">
       <SearchPanel selected={repo} onSelect={onSelect} />
-<<<<<<< HEAD
       {/* Scrolls on its own, so the details stay in view while the list moves */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
-        <DownloadsPanel onShowLibrary={onShowLibrary} />
-=======
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
         <DownloadsPanel />
->>>>>>> fix/first-run-downloads
         <section
           aria-label={t("hf.detail")}
           className="flex min-w-0 flex-1 flex-col gap-4 rounded-card border border-border bg-panel px-6 py-5.5"
