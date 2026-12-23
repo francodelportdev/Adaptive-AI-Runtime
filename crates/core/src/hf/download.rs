@@ -354,8 +354,17 @@ async fn download_file(
     let mut failures = 0u32;
     while have < file.size_bytes {
         let before = have;
-        let error = match transfer(client, plan, file, part, &mut hasher, &mut have, cancel, report)
-            .await
+        let error = match transfer(
+            client,
+            plan,
+            file,
+            part,
+            &mut hasher,
+            &mut have,
+            cancel,
+            report,
+        )
+        .await
         {
             Ok(()) if have >= file.size_bytes => break,
             // A connection that closed early leaves the part for the next attempt
@@ -602,7 +611,15 @@ mod tests {
             let client = HfClient::new(&self.server.base, None).expect("client");
             let reports = Mutex::new(Vec::new());
             let record = |p: &DownloadProgress| reports.lock().expect("lock").push(p.clone());
-            let result = download(&client, &self.models, &self.plan, cancel, FAST_RETRY, &record).await;
+            let result = download(
+                &client,
+                &self.models,
+                &self.plan,
+                cancel,
+                FAST_RETRY,
+                &record,
+            )
+            .await;
             (result, reports.into_inner().expect("lock"))
         }
 
@@ -612,7 +629,12 @@ mod tests {
                 .iter()
                 .filter_map(|r| {
                     let lower = r.to_lowercase();
-                    let start = lower.split("range: bytes=").nth(1)?.split('-').next()?.to_owned();
+                    let start = lower
+                        .split("range: bytes=")
+                        .nth(1)?
+                        .split('-')
+                        .next()?
+                        .to_owned();
                     start.parse().ok()
                 })
                 .collect()
@@ -672,11 +694,16 @@ mod tests {
             .iter()
             .filter_map(|p| p.reconnect.map(|r| r.attempt))
             .collect();
-        assert!(!attempts.is_empty() && attempts.iter().all(|a| *a == 1), "{attempts:?}");
-        assert!(reports
-            .iter()
-            .filter(|p| p.phase == DownloadPhase::Reconnecting)
-            .all(|p| p.reconnect.is_some_and(|r| r.max_attempts == 5)));
+        assert!(
+            !attempts.is_empty() && attempts.iter().all(|a| *a == 1),
+            "{attempts:?}"
+        );
+        assert!(
+            reports
+                .iter()
+                .filter(|p| p.phase == DownloadPhase::Reconnecting)
+                .all(|p| p.reconnect.is_some_and(|r| r.max_attempts == 5))
+        );
     }
 
     #[tokio::test]
@@ -734,7 +761,14 @@ mod tests {
         });
         let result = tokio::time::timeout(
             Duration::from_secs(10),
-            download(&client, &setup.models, &setup.plan, &mut cancel, slow, &|_| {}),
+            download(
+                &client,
+                &setup.models,
+                &setup.plan,
+                &mut cancel,
+                slow,
+                &|_| {},
+            ),
         )
         .await
         .expect("cancel did not stop the wait");
@@ -748,11 +782,20 @@ mod tests {
         let start = Instant::now();
         assert_eq!(meter.record(start, 0), None);
         assert_eq!(meter.record(start + Duration::from_millis(500), 500), None);
-        assert_eq!(meter.record(start + Duration::from_secs(2), 2_000), Some(1_000));
+        assert_eq!(
+            meter.record(start + Duration::from_secs(2), 2_000),
+            Some(1_000)
+        );
         // After an 8 s gap the speed covers the gap: 16 000 bytes in 8 s
-        assert_eq!(meter.record(start + Duration::from_secs(10), 18_000), Some(2_000));
+        assert_eq!(
+            meter.record(start + Duration::from_secs(10), 18_000),
+            Some(2_000)
+        );
         // Then old samples fall out of the window, so it follows the recent rate
-        assert_eq!(meter.record(start + Duration::from_secs(11), 28_000), Some(10_000));
+        assert_eq!(
+            meter.record(start + Duration::from_secs(11), 28_000),
+            Some(10_000)
+        );
         meter.reset();
         assert_eq!(meter.record(start + Duration::from_secs(11), 19_000), None);
     }
