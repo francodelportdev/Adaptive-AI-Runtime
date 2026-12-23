@@ -10,7 +10,7 @@ use super::client::{HfClient, RepoFile};
 use super::error::HfError;
 use super::range::{MAX_HEADER_BYTES, RangeReader};
 use crate::model::parse_parts;
-use crate::recommender::ModelProfile;
+use crate::recommender::{ModelProfile, RecommendError};
 
 const CACHE_FILE: &str = "hf-models.json";
 
@@ -51,7 +51,10 @@ pub fn analyze_remote(
         .map_or_else(String::new, |f| format!("{repo}/{}", f.path));
     let parsed = parse_parts(readers, display).map_err(HfError::from_model)?;
     Ok(RemoteModel {
-        profile: ModelProfile::from_parsed(&parsed)?,
+        profile: ModelProfile::from_parsed(&parsed).map_err(|error| match error {
+            RecommendError::Model(model) => HfError::Model(model),
+            other => HfError::Plan(other),
+        })?,
         name: parsed.info.name,
         architecture: parsed.info.architecture,
         parameter_count: parsed.info.parameter_count,

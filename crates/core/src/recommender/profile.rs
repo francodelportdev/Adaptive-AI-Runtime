@@ -1,7 +1,7 @@
-use crate::model::{ParsedModel, kv_cache_bytes_per_token_per_layer};
+use crate::model::{ModelError, ParsedModel, kv_cache_bytes_per_token_per_layer};
 
 use super::RecommendError;
-use super::ggml::tensor_bytes;
+use super::ggml::{removed_type_name, tensor_bytes};
 
 // Everything the planner needs to know about a model's memory use
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -64,6 +64,14 @@ impl ModelProfile {
             usize::try_from(layers).map_err(|_| RecommendError::MissingMetadata("blockCount"))?;
         let kv_bytes_per_token_per_layer = kv_cache_bytes_per_token_per_layer(info)
             .ok_or(RecommendError::MissingMetadata("attention"))?;
+
+        if let Some(name) = model
+            .tensors
+            .iter()
+            .find_map(|t| removed_type_name(t.ggml_type))
+        {
+            return Err(ModelError::UnsupportedQuantization(name).into());
+        }
 
         let mut layer_bytes = vec![0u64; layers_usize];
         let mut non_layer_bytes = 0u64;
@@ -236,6 +244,19 @@ mod tests {
     }
 
     #[test]
+    fn refuses_quantizations_llama_cpp_removed() {
+        let model = ParsedModel {
+            info: info(Some(1), 0),
+            tensors: vec![tensor("blk.0.attn_q.weight", &[256, 256], 31)],
+        };
+        let error = ModelProfile::from_parsed(&model).expect_err("removed type");
+        assert!(matches!(
+            error,
+            RecommendError::Model(ModelError::UnsupportedQuantization("Q4_0_4_4"))
+        ));
+    }
+
+    #[test]
     fn splits_layer_and_non_layer_weights() {
         let model = ParsedModel {
             info: info(Some(2), 0),
@@ -281,7 +302,7 @@ mod tests {
     fn falls_back_to_file_size_for_unknown_types() {
         let model = ParsedModel {
             info: info(Some(3), 1000),
-            tensors: vec![tensor("blk.0.weird", &[32], 4)],
+            tensors: vec![tensor("blk.0.weird", &[32], 999)],
         };
         let profile = ModelProfile::from_parsed(&model).expect("profile");
 

@@ -742,7 +742,7 @@
       "http": "Hugging Face devolvió un error.",
       "network": "No se pudo conectar con Hugging Face. Comprueba la conexión y vuelve a intentarlo.",
       "invalidResponse": "Hugging Face envió una respuesta inesperada.",
-      "headerTooLarge": "La cabecera del modelo es demasiado grande para analizarla.",
+      "headerTooLarge": "La cabecera del modelo supera los 96 MB que esta app lee para planificarlo.",
       "quantNotFound": "Esa cuantización ya no está en el repositorio.",
       "diskSpace": "No hay suficiente espacio libre en disco para esta descarga.",
       "checksumMismatch": "El archivo descargado no coincide con su suma de verificación publicada y se ha borrado. Vuelve a intentarlo.",
@@ -754,14 +754,19 @@
       "keyring": "No se pudo leer el llavero del sistema.",
       "settings": "No se pudieron leer los ajustes.",
       "io": "No se pudo escribir el archivo.",
-      "unknown": "Algo ha fallado."
+      "unknown": "Algo ha fallado.",
+      "notGguf": "Este archivo no es un modelo GGUF.",
+      "unsupportedVersion": "Este archivo usa una versión de GGUF que esta app no puede leer; puede necesitar otro motor.",
+      "unsupportedQuantization": "Este archivo usa una cuantización que llama.cpp ya no carga; puede necesitar otro motor.",
+      "corrupt": "La cabecera del archivo está dañada o incompleta."
     },
     "reason": {
-      "fastest": "Recomendado: {{quant}} ({{status}}), el archivo más rápido que funciona aquí.",
+      "fastest": "Recomendado: {{quant}} ({{status}}), el archivo más rápido que mantiene una calidad aceptable para el tamaño de este modelo.",
       "keepsSpeed": "Recomendado: {{quant}} ({{status}}), la mejor calidad que conserva el mayor contexto y al menos el {{min}}% de la velocidad del archivo más rápido.",
       "balanced": "Recomendado: {{quant}} ({{status}}), la mejor calidad hasta {{ceiling}} que conserva el mayor contexto. Mide la velocidad de un modelo para valorar los archivos más grandes según su velocidad.",
-      "bestQuality": "Recomendado: {{quant}} ({{status}}), la mejor calidad que funciona aquí.",
-      "largestContext": "Recomendado: {{quant}} ({{status}}), el archivo que permite el mayor contexto."
+      "bestQuality": "Recomendado: {{quant}} ({{status}}), la mejor calidad que aún funciona a una velocidad usable aquí.",
+      "largestContext": "Recomendado: {{quant}} ({{status}}), la opción equilibrada entre los archivos que permiten el mayor contexto.",
+      "bestQualitySlow": "Recomendado: {{quant}} ({{status}}), la mejor calidad que funciona aquí. Ningún archivo alcanza una velocidad usable, así que espera respuestas lentas."
     },
     "speedSource": "Las velocidades se estiman a partir de tus {{bandwidth}} GB/s medidos: en la CPU, la generación se ralentiza en proporción a los pesos leídos por token. Las diferencias de velocidad se estiman igual.",
     "noSpeed": "Aún no se ha medido la velocidad en este equipo, así que no se muestran velocidades. Las diferencias de velocidad se estiman a partir de los pesos que lee cada archivo por token.",
@@ -800,7 +805,25 @@
       "unknown": "Ajuste desconocido",
       "noQuant": "Sin modelo GGUF",
       "status": "{{quant}}: {{status}}",
-      "speed": "~{{speed}} tok/s"
+      "speed": "~{{speed}} tok/s",
+      "incompatible": "No compatible con llama.cpp",
+      "smallContext": "Solo {{tokens}} de contexto",
+      "reasons": {
+        "notGguf": "No es un archivo GGUF",
+        "unsupportedVersion": "Versión de GGUF no soportada",
+        "unsupportedQuantization": "Cuantización que llama.cpp ya no admite",
+        "corrupt": "Cabecera dañada",
+        "headerTooLarge": "Cabecera demasiado grande",
+        "network": "Error de red",
+        "rateLimited": "Hugging Face limita las peticiones",
+        "gated": "Restringido",
+        "notFound": "No encontrado",
+        "invalidToken": "Token rechazado",
+        "http": "Error de Hugging Face",
+        "invalidResponse": "Respuesta inesperada",
+        "model": "Cabecera ilegible",
+        "plan": "No se puede planificar"
+      }
     },
     "use": {
       "chat": "Chat general",
@@ -841,8 +864,17 @@
         "downloads": "Descargas",
         "likes": "Me gusta",
         "lastModified": "Actualizados recientemente"
-      }
-    }
+      },
+      "active_one": "{{count}} activo",
+      "active_other": "{{count}} activos"
+    },
+    "incompatible": {
+      "title": "No compatible con llama.cpp",
+      "detail": "Ningún archivo de este repositorio se puede cargar: no son GGUF, usan una versión de GGUF no soportada o una cuantización que llama.cpp ya no admite. Pueden necesitar otro motor."
+    },
+    "smallContextOnly": "Solo cabe con un contexto de {{tokens}}, demasiado pequeño para la mayoría de usos. Cierra otras apps o elige un modelo más pequeño.",
+    "qualityWarning": "{{quant}} tiene calidad {{tier}}: {{note}}. Espera respuestas claramente peores que con un archivo de 4 bits o más.",
+    "belowFloor": "Solo caben cuantizaciones por debajo de la calidad {{floor}}, y no se recomienda ninguna inferior para un modelo de este tamaño. Siguen en la tabla por si quieres probar una igualmente."
   },
   "common": {
     "cancel": "Cancelar"

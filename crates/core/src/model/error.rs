@@ -7,6 +7,8 @@ pub enum ModelError {
     NotGguf,
     #[error("unsupported GGUF version {0}")]
     UnsupportedVersion(u32),
+    #[error("uses the {0} quantization, which llama.cpp no longer loads")]
+    UnsupportedQuantization(&'static str),
     #[error("file is truncated")]
     Truncated,
     #[error("file is corrupt: {0}")]
@@ -28,10 +30,11 @@ impl From<std::io::Error> for ModelError {
 }
 
 impl ModelError {
-    fn kind(&self) -> &'static str {
+    pub(crate) fn kind(&self) -> &'static str {
         match self {
             Self::NotGguf => "notGguf",
             Self::UnsupportedVersion(_) => "unsupportedVersion",
+            Self::UnsupportedQuantization(_) => "unsupportedQuantization",
             Self::Truncated => "truncated",
             Self::Corrupt(_) => "corrupt",
             Self::Io(_) => "io",
