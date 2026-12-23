@@ -67,10 +67,26 @@ pub struct ModelOverview {
     pub plan: Option<Plan>,
 }
 
+// Debug builds can point at a local mirror, to try downloads over a connection that drops.
+// Release builds always use Hugging Face
+fn hf_url_override() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var("ADAPTIVE_RUNTIME_HF_URL")
+            .ok()
+            .filter(|url| !url.is_empty())
+    } else {
+        None
+    }
+}
+
 // One download at a time, so they do not compete for bandwidth and disk
 #[derive(Default)]
 struct DownloadSlot {
     active: std::sync::Mutex<Option<(watch::Sender<bool>, DownloadProgress)>>,
+    // Set when the running download is cancelled rather than paused: its parts are deleted
+    // once it has stopped writing
+    discard: std::sync::atomic::AtomicBool,
+    retry: hf::RetryPolicy,
 }
 
 // Frees the slot however the download ends
@@ -663,7 +679,11 @@ impl Engine {
             }
             None => None,
         };
-        HfClient::new(HF_URL, token)
+        match hf_url_override() {
+            // The saved token belongs to Hugging Face, never to a local mirror
+            Some(base) => HfClient::new(&base, None),
+            None => HfClient::new(HF_URL, token),
+        }
     }
 
     pub async fn hf_search(
@@ -901,14 +921,7 @@ impl Engine {
         plan: DownloadPlan,
     ) -> Result<ModelEntry, HfError> {
         let (sender, mut cancel) = watch::channel(false);
-        let idle = DownloadProgress {
-            id: plan.id(),
-            repo: plan.repo.clone(),
-            quant: plan.quant.clone(),
-            phase: hf::DownloadPhase::Checking,
-            received_bytes: 0,
-            total_bytes: plan.total_bytes(),
-        };
+        let idle = DownloadProgress::new(&plan, 0);
         {
             let mut active = self.download.active.lock().map_err(|_| HfError::Busy)?;
             if active.is_some() {
@@ -916,6 +929,9 @@ impl Engine {
             }
             *active = Some((sender, idle));
         }
+        self.download
+            .discard
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         let _guard = DownloadGuard(&self.download);
         let on_progress = |progress: &DownloadProgress| {
             if let Ok(mut active) = self.download.active.lock()
@@ -925,14 +941,25 @@ impl Engine {
             }
             (self.events)(Event::DownloadProgress(progress));
         };
-        let first = hf::download(
+        let result = hf::download(
             &client,
             self.library.dir(),
             &plan,
             &mut cancel,
+            self.download.retry,
             &on_progress,
         )
-        .await?;
+        .await;
+        // The download has stopped and released its lock, so its parts can go
+        if matches!(result, Err(HfError::Cancelled))
+            && self
+                .download
+                .discard
+                .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            hf::discard(self.library.dir(), &plan.id())?;
+        }
+        let first = result?;
         let origin = Origin {
             repo: plan.repo,
             revision: plan.revision,
@@ -963,9 +990,18 @@ impl Engine {
             .collect()
     }
 
+    // Deletes an unfinished download. The running one is stopped first and deletes its own
+    // parts once it has, so this returns before they are gone
     pub fn hf_discard_download(&self, id: &str) -> Result<(), HfError> {
-        if self.hf_active_download().is_some_and(|p| p.id == id) {
-            return Err(HfError::Busy);
+        if let Ok(active) = self.download.active.lock()
+            && let Some((sender, progress)) = active.as_ref()
+            && progress.id == id
+        {
+            self.download
+                .discard
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            sender.send_replace(true);
+            return Ok(());
         }
         hf::discard(self.library.dir(), id)
     }

@@ -171,7 +171,7 @@ export interface MeasuredBandwidth {
   bytesPerToken: number;
   tokensPerSecond: number;
 }
-export type DownloadPhase = "checking" | "downloading" | "verifying" | "done";
+export type DownloadPhase = "checking" | "downloading" | "reconnecting" | "verifying" | "done";
 
 export interface DownloadProgress {
   id: string;
@@ -180,6 +180,9 @@ export interface DownloadProgress {
   phase: DownloadPhase;
   receivedBytes: number;
   totalBytes: number;
+  // Averaged over a few seconds; null until there is enough to measure
+  bytesPerSec: number | null;
+  reconnect: { attempt: number; maxAttempts: number } | null;
 }
 
 export interface PartialDownload {

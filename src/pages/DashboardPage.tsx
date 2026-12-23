@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
 import { useBackends } from "../features/backends/BackendsProvider";
+import { NoBackendNotice } from "../features/backends/components/NoBackendNotice";
 import { hasChatted } from "../features/chat/firstChat";
 import { GettingStarted, STEPS, type Step } from "../features/dashboard/components/GettingStarted";
 import { MachineCard } from "../features/dashboard/components/MachineCard";
@@ -51,6 +52,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (target: NavTarget) 
         )}
       </PageHeader>
       <PageBody>
+        <NoBackendNotice onOpenSettings={() => onNavigate({ page: "settings", section: "backends" })} />
         {showChecklist && <GettingStarted done={done} onNavigate={onNavigate} onHide={() => setChecklist("hidden")} />}
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="flex min-w-0 flex-col gap-4">

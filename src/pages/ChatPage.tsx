@@ -3,12 +3,13 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { PageHeader } from "../components/PageHeader";
+import { NoBackendNotice } from "../features/backends/components/NoBackendNotice";
 import { useChat } from "../features/chat/ChatProvider";
 import { MessageList } from "../features/chat/components/MessageList";
 import { SessionPanel } from "../features/chat/components/SessionPanel";
 import { useRuntime } from "../features/runtime/RuntimeProvider";
 
-export function ChatPage() {
+export function ChatPage({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { t, i18n } = useTranslation();
   const { status, stop } = useRuntime();
   const { messages, generating, send, cancel, clear } = useChat();
@@ -46,6 +47,7 @@ export function ChatPage() {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-10 py-7">
+            <NoBackendNotice onOpenSettings={onOpenSettings} />
             {status.error && (
               <Alert message={t(`runtime.errors.${status.error.kind}`)} detail={status.error.message} />
             )}

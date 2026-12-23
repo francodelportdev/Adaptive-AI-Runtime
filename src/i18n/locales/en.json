@@ -671,13 +671,6 @@
     "inLibrary": "In library",
     "download": "Download",
     "resume": "Resume",
-    "pause": "Pause",
-    "discard": "Discard",
-    "dismiss": "Dismiss",
-    "paused": "Paused",
-    "downloadsTitle": "Downloads",
-    "downloaded": "{{id}} is ready in the library.",
-    "showInLibrary": "Show in library",
     "table": {
       "quant": "Quantization",
       "size": "Size",
@@ -691,7 +684,8 @@
       "downloading": "Downloading",
       "verifying": "Verifying SHA-256",
       "done": "Done",
-      "bytes": "{{received}} of {{total}}"
+      "bytes": "{{received}} of {{total}}",
+      "reconnecting": "Connection lost, reconnecting"
     },
     "quality": {
       "original": {
@@ -877,12 +871,75 @@
     "belowFloor": "Only quantizations below {{floor}} quality fit, and none is recommended below that for a model this size. They stay in the table if you want to try one anyway."
   },
   "common": {
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "technicalDetail": "Technical detail"
   },
   "window": {
     "minimize": "Minimize",
     "maximize": "Maximize",
     "restore": "Restore",
     "close": "Close"
+  },
+  "downloads": {
+    "title": "Downloads",
+    "empty": "Nothing is downloading.",
+    "indicator": "{{name}}: {{detail}}. Show downloads",
+    "speed": "{{speed}}/s",
+    "timeLeft": "{{time}} left",
+    "reconnecting": "Reconnecting ({{attempt}}/{{max}})",
+    "paused": "Paused",
+    "failed": "Stopped",
+    "pausedCount_one": "{{count}} paused download",
+    "pausedCount_other": "{{count}} paused downloads",
+    "pause": "Pause",
+    "resume": "Resume",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "dismiss": "Dismiss",
+    "interrupted": "The connection was interrupted. Your progress is saved ({{saved}}).",
+    "savedGb": "{{received}} of {{total}} GB",
+    "backendName": "llama-server {{variant}}",
+    "backendPhase": {
+      "preparing": "Preparing",
+      "downloading": "Downloading",
+      "extracting": "Extracting",
+      "validating": "Checking that it works"
+    },
+    "cancelConfirm": {
+      "title": "Cancel {{name}}?",
+      "body": "The download stops and the {{amount}} downloaded so far is deleted. This cannot be undone.",
+      "nothing": "little",
+      "bodyBackend": "The install stops and its files are deleted. Installing again starts from the beginning.",
+      "confirm": "Cancel download",
+      "keep": "Keep"
+    },
+    "notify": {
+      "doneTitle": "Download complete",
+      "doneBody": "{{name}} is in the library, ready to run.",
+      "openModel": "Open model",
+      "failedTitle": "{{name}} stopped",
+      "backendDoneTitle": "Backend installed",
+      "backendDoneBody": "llama-server {{variant}} is ready to run models.",
+      "backendFailedTitle": "llama-server {{variant}} was not installed"
+    },
+    "close": {
+      "title": "A download is in progress",
+      "body": "If you close now, the download pauses. Your progress is saved and you can resume it from the sidebar next time you open the app.",
+      "bodyBackend": "The backend install stops. Installing it again starts from the beginning.",
+      "confirm": "Close anyway",
+      "keep": "Keep downloading"
+    },
+    "noBackend": {
+      "title": "No backend installed",
+      "body": "Models run on llama-server, which is not installed yet. The recommended build for this computer is {{variant}}.",
+      "bodyNoCatalog": "Models run on llama-server, which is not installed yet. Settings shows the builds for this computer.",
+      "install": "Install recommended backend",
+      "installing": "Installing…",
+      "settings": "Open backend settings"
+    }
+  },
+  "notifications": {
+    "label": "Notifications",
+    "dismiss": "Dismiss"
   }
 }
