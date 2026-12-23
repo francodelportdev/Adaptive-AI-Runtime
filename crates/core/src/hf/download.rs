@@ -21,6 +21,33 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
 // Left free after a download, so the system and the model's own use keep some room
 pub const DISK_RESERVE: u64 = 512 * 1024 * 1024;
 const HASH_BUFFER: usize = 1024 * 1024;
+// Speed is averaged over this window, so a short stall does not swing the time left
+const SPEED_WINDOW: Duration = Duration::from_secs(5);
+
+// How a download recovers from dropped connections: it reconnects up to `attempts` times in a
+// row, waiting `first_delay`, then twice as long each time. Any new byte resets the count
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RetryPolicy {
+    pub attempts: u32,
+    pub first_delay: Duration,
+}
+
+impl Default for RetryPolicy {
+    // 1 + 2 + 4 + 8 + 16 s: about half a minute without a connection before pausing
+    fn default() -> Self {
+        Self {
+            attempts: 5,
+            first_delay: Duration::from_secs(1),
+        }
+    }
+}
+
+impl RetryPolicy {
+    fn delay(&self, attempt: u32) -> Duration {
+        self.first_delay
+            .saturating_mul(1 << attempt.saturating_sub(1).min(16))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +74,8 @@ impl DownloadPlan {
 pub enum DownloadPhase {
     Checking,
     Downloading,
+    // The connection dropped; waiting before trying again
+    Reconnecting,
     Verifying,
     Done,
 }
@@ -60,6 +89,63 @@ pub struct DownloadProgress {
     pub phase: DownloadPhase,
     pub received_bytes: u64,
     pub total_bytes: u64,
+    // Average over the last few seconds; None until there is enough to measure
+    pub bytes_per_sec: Option<u64>,
+    // Set while reconnecting: which attempt this is, out of how many
+    pub reconnect: Option<Reconnect>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reconnect {
+    pub attempt: u32,
+    pub max_attempts: u32,
+}
+
+impl DownloadProgress {
+    pub fn new(plan: &DownloadPlan, received_bytes: u64) -> Self {
+        Self {
+            id: plan.id(),
+            repo: plan.repo.clone(),
+            quant: plan.quant.clone(),
+            phase: DownloadPhase::Checking,
+            received_bytes,
+            total_bytes: plan.total_bytes(),
+            bytes_per_sec: None,
+            reconnect: None,
+        }
+    }
+}
+
+// Bytes received over a sliding window of time
+#[derive(Debug, Default)]
+struct SpeedMeter {
+    samples: std::collections::VecDeque<(Instant, u64)>,
+}
+
+impl SpeedMeter {
+    fn record(&mut self, at: Instant, received: u64) -> Option<u64> {
+        self.samples.push_back((at, received));
+        // Keeps one sample from before a long gap, so a stall lowers the speed instead of
+        // hiding it
+        while self.samples.len() > 2
+            && self
+                .samples
+                .front()
+                .is_some_and(|(t, _)| at.duration_since(*t) > SPEED_WINDOW)
+        {
+            self.samples.pop_front();
+        }
+        let (first_at, first) = *self.samples.front()?;
+        let elapsed = at.duration_since(first_at).as_secs_f64();
+        // Under a second of data says little about the speed
+        (elapsed >= 1.0).then(|| (received.saturating_sub(first) as f64 / elapsed) as u64)
+    }
+
+    // A reconnect starts a new measurement
+    fn reset(&mut self) {
+        self.samples.clear();
+    }
 }
 
 // An unfinished download that can be resumed
@@ -178,6 +264,7 @@ pub async fn download(
     models: &Path,
     plan: &DownloadPlan,
     cancel: &mut watch::Receiver<bool>,
+    retry: RetryPolicy,
     on_progress: &(dyn Fn(&DownloadProgress) + Send + Sync),
 ) -> Result<PathBuf, HfError> {
     let id = plan.id();
@@ -198,14 +285,7 @@ pub async fn download(
     )?;
 
     let total = plan.total_bytes();
-    let progress = DownloadProgress {
-        id,
-        repo: plan.repo.clone(),
-        quant: plan.quant.clone(),
-        phase: DownloadPhase::Checking,
-        received_bytes: received(&dir, plan),
-        total_bytes: total,
-    };
+    let progress = DownloadProgress::new(plan, received(&dir, plan));
     on_progress(&progress);
 
     let needed = total.saturating_sub(progress.received_bytes);
@@ -218,15 +298,26 @@ pub async fn download(
         });
     }
 
-    let progress = Mutex::new(progress);
+    let progress = Mutex::new((progress, SpeedMeter::default()));
     let report = |update: &dyn Fn(&mut DownloadProgress)| {
-        if let Ok(mut current) = progress.lock() {
-            update(&mut current);
-            on_progress(&current);
+        if let Ok(mut guard) = progress.lock() {
+            let (current, meter) = &mut *guard;
+            update(current);
+            match current.phase {
+                DownloadPhase::Downloading => {
+                    current.bytes_per_sec = meter.record(Instant::now(), current.received_bytes);
+                }
+                _ => {
+                    meter.reset();
+                    current.bytes_per_sec = None;
+                }
+            }
+            on_progress(current);
         }
     };
     for file in &plan.files {
-        download_file(client, plan, file, &part_path(&dir, file), cancel, &report).await?;
+        let part = part_path(&dir, file);
+        download_file(client, plan, file, &part, cancel, retry, &report).await?;
     }
 
     let target_dir = models.join(repo_dir_name(&plan.repo));
@@ -249,72 +340,64 @@ async fn download_file(
     file: &RepoFile,
     part: &Path,
     cancel: &mut watch::Receiver<bool>,
+    retry: RetryPolicy,
     report: &Report<'_>,
 ) -> Result<(), HfError> {
     if fs::metadata(part).is_ok_and(|m| m.len() > file.size_bytes) {
         fs::remove_file(part)?;
     }
-    // The hash has to cover the bytes from earlier sessions too
+    // The hash has to cover the bytes from earlier sessions too. It stays in memory across
+    // reconnects, so each one continues with a Range request instead of reading the part again
     let (mut hasher, mut have) = hash_existing(part.to_path_buf()).await?;
 
-    if have < file.size_bytes {
-        let url = client.file_url(&plan.repo, &plan.revision, &file.path)?;
-        let mut response = client.get_range(&plan.repo, &url, have, None).await?;
-        let mut output = tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(part)
-            .await?;
-        // A server that ignores Range sends everything again
-        if have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-            output.set_len(0).await?;
-            hasher = Sha256::new();
-            report(&|p| p.received_bytes = p.received_bytes.saturating_sub(have));
-            have = 0;
+    // Failed connections in a row; any new byte starts the count again
+    let mut failures = 0u32;
+    while have < file.size_bytes {
+        let before = have;
+        let error = match transfer(client, plan, file, part, &mut hasher, &mut have, cancel, report)
+            .await
+        {
+            Ok(()) if have >= file.size_bytes => break,
+            // A connection that closed early leaves the part for the next attempt
+            Ok(()) => HfError::Network(format!(
+                "the connection closed after {have} of {} bytes",
+                file.size_bytes
+            )),
+            Err(error) if is_transient(&error) => error,
+            Err(error) => return Err(error),
+        };
+        if have > before {
+            failures = 0;
         }
-        report(&|p| p.phase = DownloadPhase::Downloading);
-        let mut last_report = Instant::now();
-        let mut unreported = 0u64;
-        loop {
-            let chunk = tokio::select! {
-                chunk = response.chunk() => chunk?,
-                // The guard `wait_for` returns must not live across the awaits below
-                () = async { drop(cancel.wait_for(|cancelled| *cancelled).await) } => {
-                    output.flush().await?;
-                    report(&|p| p.received_bytes += unreported);
-                    return Err(HfError::Cancelled);
-                }
-            };
-            let Some(chunk) = chunk else { break };
-            if have + chunk.len() as u64 > file.size_bytes {
-                return Err(HfError::InvalidResponse(format!(
-                    "{} is larger than published",
-                    file.path
-                )));
-            }
-            output.write_all(&chunk).await?;
-            hasher.update(&chunk);
-            have += chunk.len() as u64;
-            unreported += chunk.len() as u64;
-            if last_report.elapsed() >= PROGRESS_INTERVAL {
-                let delta = unreported;
-                report(&|p| p.received_bytes += delta);
-                unreported = 0;
-                last_report = Instant::now();
+        failures += 1;
+        if failures > retry.attempts {
+            return Err(error);
+        }
+        let wait = match &error {
+            HfError::RateLimited {
+                retry_after_secs: Some(secs),
+            } => retry.delay(failures).max(Duration::from_secs(*secs)),
+            _ => retry.delay(failures),
+        };
+        report(&|p| {
+            p.phase = DownloadPhase::Reconnecting;
+            p.reconnect = Some(Reconnect {
+                attempt: failures,
+                max_attempts: retry.attempts,
+            });
+        });
+        tokio::select! {
+            () = tokio::time::sleep(wait) => {}
+            () = async { drop(cancel.wait_for(|cancelled| *cancelled).await) } => {
+                return Err(HfError::Cancelled);
             }
         }
-        output.flush().await?;
-        report(&|p| p.received_bytes += unreported);
     }
 
-    // A connection that closed early leaves the part for the next attempt
-    if have < file.size_bytes {
-        return Err(HfError::Network(format!(
-            "the connection closed after {have} of {} bytes",
-            file.size_bytes
-        )));
-    }
-    report(&|p| p.phase = DownloadPhase::Verifying);
+    report(&|p| {
+        p.phase = DownloadPhase::Verifying;
+        p.reconnect = None;
+    });
     let digest = hex(&hasher.finalize());
     if let Some(expected) = &file.sha256
         && *expected != digest
@@ -324,6 +407,86 @@ async fn download_file(
         return Err(HfError::ChecksumMismatch(file.path.clone()));
     }
     Ok(())
+}
+
+// Worth another try: the network or the server failed, not the request or the disk
+fn is_transient(error: &HfError) -> bool {
+    match error {
+        HfError::Network(_) | HfError::RateLimited { .. } => true,
+        HfError::Http { status, .. } => *status >= 500,
+        _ => false,
+    }
+}
+
+// One connection: appends what the server sends to the part until it ends or fails
+#[allow(clippy::too_many_arguments)]
+async fn transfer(
+    client: &HfClient,
+    plan: &DownloadPlan,
+    file: &RepoFile,
+    part: &Path,
+    hasher: &mut Sha256,
+    have: &mut u64,
+    cancel: &mut watch::Receiver<bool>,
+    report: &Report<'_>,
+) -> Result<(), HfError> {
+    let url = client.file_url(&plan.repo, &plan.revision, &file.path)?;
+    let mut response = client.get_range(&plan.repo, &url, *have, None).await?;
+    let mut output = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(part)
+        .await?;
+    // A server that ignores Range sends everything again
+    if *have > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+        output.set_len(0).await?;
+        *hasher = Sha256::new();
+        let dropped = *have;
+        report(&|p| p.received_bytes = p.received_bytes.saturating_sub(dropped));
+        *have = 0;
+    }
+    report(&|p| {
+        p.phase = DownloadPhase::Downloading;
+        p.reconnect = None;
+    });
+    let mut last_report = Instant::now();
+    let mut unreported = 0u64;
+    let result = loop {
+        let chunk = tokio::select! {
+            chunk = response.chunk() => chunk,
+            // The guard `wait_for` returns must not live across the awaits below
+            () = async { drop(cancel.wait_for(|cancelled| *cancelled).await) } => {
+                break Err(HfError::Cancelled);
+            }
+        };
+        let chunk = match chunk {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break Ok(()),
+            Err(error) => break Err(error.into()),
+        };
+        if *have + chunk.len() as u64 > file.size_bytes {
+            break Err(HfError::InvalidResponse(format!(
+                "{} is larger than published",
+                file.path
+            )));
+        }
+        if let Err(error) = output.write_all(&chunk).await {
+            break Err(error.into());
+        }
+        hasher.update(&chunk);
+        *have += chunk.len() as u64;
+        unreported += chunk.len() as u64;
+        if last_report.elapsed() >= PROGRESS_INTERVAL {
+            let delta = unreported;
+            report(&|p| p.received_bytes += delta);
+            unreported = 0;
+            last_report = Instant::now();
+        }
+    };
+    // Whatever arrived is on disk and counted, however the connection ended
+    output.flush().await?;
+    report(&|p| p.received_bytes += unreported);
+    result
 }
 
 // Applies a change to the shared progress and reports it
@@ -420,10 +583,39 @@ mod tests {
         }
     }
 
+    // Reconnects quickly, so the tests do not wait for real backoff
+    const FAST_RETRY: RetryPolicy = RetryPolicy {
+        attempts: 5,
+        first_delay: Duration::from_millis(5),
+    };
+
     impl Setup {
         async fn run(&self, cancel: &mut watch::Receiver<bool>) -> Result<PathBuf, HfError> {
+            self.run_recording(cancel).await.0
+        }
+
+        // Also returns every progress report
+        async fn run_recording(
+            &self,
+            cancel: &mut watch::Receiver<bool>,
+        ) -> (Result<PathBuf, HfError>, Vec<DownloadProgress>) {
             let client = HfClient::new(&self.server.base, None).expect("client");
-            download(&client, &self.models, &self.plan, cancel, &|_| {}).await
+            let reports = Mutex::new(Vec::new());
+            let record = |p: &DownloadProgress| reports.lock().expect("lock").push(p.clone());
+            let result = download(&client, &self.models, &self.plan, cancel, FAST_RETRY, &record).await;
+            (result, reports.into_inner().expect("lock"))
+        }
+
+        fn range_starts(&self) -> Vec<u64> {
+            let requests = self.server.served.requests.lock().expect("lock");
+            requests
+                .iter()
+                .filter_map(|r| {
+                    let lower = r.to_lowercase();
+                    let start = lower.split("range: bytes=").nth(1)?.split('-').next()?.to_owned();
+                    start.parse().ok()
+                })
+                .collect()
         }
 
         fn set(&self, behavior: Behavior) {
@@ -464,33 +656,112 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn resumes_where_the_connection_closed() {
-        let setup = setup("resume", 1, false).await;
+    async fn reconnects_and_resumes_when_the_connection_drops() {
+        let setup = setup("reconnect", 1, false).await;
+        let (_sender, mut cancel) = watch::channel(false);
+        // Every connection drops after 100 000 bytes; each reconnect continues from there
+        setup.set(Behavior::CutAfter(100_000));
+        let (result, reports) = setup.run_recording(&mut cancel).await;
+        let path = result.expect("download survives dropped connections");
+        assert_eq!(fs::read(path).expect("file"), setup.bodies[0]);
+        assert_eq!(setup.range_starts(), [0, 100_000, 200_000]);
+        // Nothing was sent twice
+        assert_eq!(setup.server.served.bytes.load(Ordering::SeqCst), 300_000);
+        // Progress made between drops resets the count, so it never passes the first attempt
+        let attempts: Vec<u32> = reports
+            .iter()
+            .filter_map(|p| p.reconnect.map(|r| r.attempt))
+            .collect();
+        assert!(!attempts.is_empty() && attempts.iter().all(|a| *a == 1), "{attempts:?}");
+        assert!(reports
+            .iter()
+            .filter(|p| p.phase == DownloadPhase::Reconnecting)
+            .all(|p| p.reconnect.is_some_and(|r| r.max_attempts == 5)));
+    }
+
+    #[tokio::test]
+    async fn pauses_with_the_progress_saved_after_every_retry_fails() {
+        let setup = setup("give-up", 1, false).await;
         let (_sender, mut cancel) = watch::channel(false);
         setup.set(Behavior::CutAfter(100_000));
-        assert!(matches!(
-            setup.run(&mut cancel).await,
-            Err(HfError::Network(_))
-        ));
+        // The first connection works, then the network goes down for good
+        let behavior = Arc::clone(&setup.behavior);
+        let watcher = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                let mut current = behavior.lock().expect("lock");
+                if *current == Behavior::CutAfter(100_000) {
+                    *current = Behavior::Down;
+                    break;
+                }
+            }
+        });
+        let (result, reports) = setup.run_recording(&mut cancel).await;
+        watcher.await.expect("watcher");
+        assert!(matches!(result, Err(HfError::Network(_))), "{result:?}");
+        let attempts: Vec<u32> = reports
+            .iter()
+            .filter_map(|p| p.reconnect.map(|r| r.attempt))
+            .collect();
+        assert_eq!(attempts, [1, 2, 3, 4, 5]);
+        // What arrived before the network went down stays for a later resume
         let partials = list_partials(&setup.models);
         assert_eq!(partials.len(), 1);
-        assert_eq!(partials[0].received_bytes, 100_000);
+        let kept = partials[0].received_bytes;
+        assert!(kept > 0 && kept <= 100_000, "{kept}");
 
         setup.set(Behavior::Normal);
-        let before = setup.server.served.bytes.load(Ordering::SeqCst);
         let path = setup.run(&mut cancel).await.expect("resume");
         assert_eq!(fs::read(path).expect("file"), setup.bodies[0]);
-        // Only the missing 200 000 bytes were sent again
-        assert_eq!(
-            setup.server.served.bytes.load(Ordering::SeqCst) - before,
-            200_000
-        );
-        let requests = setup.server.served.requests.lock().expect("lock");
-        assert!(
-            requests
-                .last()
-                .is_some_and(|r| r.to_lowercase().contains("range: bytes=100000-"))
-        );
+        assert_eq!(setup.range_starts().last(), Some(&kept));
+    }
+
+    #[tokio::test]
+    async fn cancelling_while_reconnecting_stops_at_once() {
+        let setup = setup("cancel-retry", 1, false).await;
+        setup.set(Behavior::Down);
+        let (sender, mut cancel) = watch::channel(false);
+        let client = HfClient::new(&setup.server.base, None).expect("client");
+        // A long wait between attempts, which the cancel must cut short
+        let slow = RetryPolicy {
+            attempts: 5,
+            first_delay: Duration::from_secs(60),
+        };
+        let canceller = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            sender.send_replace(true);
+            sender
+        });
+        let result = tokio::time::timeout(
+            Duration::from_secs(10),
+            download(&client, &setup.models, &setup.plan, &mut cancel, slow, &|_| {}),
+        )
+        .await
+        .expect("cancel did not stop the wait");
+        assert!(matches!(result, Err(HfError::Cancelled)), "{result:?}");
+        let _sender = canceller.await.expect("canceller");
+    }
+
+    #[test]
+    fn measures_speed_over_a_window() {
+        let mut meter = SpeedMeter::default();
+        let start = Instant::now();
+        assert_eq!(meter.record(start, 0), None);
+        assert_eq!(meter.record(start + Duration::from_millis(500), 500), None);
+        assert_eq!(meter.record(start + Duration::from_secs(2), 2_000), Some(1_000));
+        // After an 8 s gap the speed covers the gap: 16 000 bytes in 8 s
+        assert_eq!(meter.record(start + Duration::from_secs(10), 18_000), Some(2_000));
+        // Then old samples fall out of the window, so it follows the recent rate
+        assert_eq!(meter.record(start + Duration::from_secs(11), 28_000), Some(10_000));
+        meter.reset();
+        assert_eq!(meter.record(start + Duration::from_secs(11), 19_000), None);
+    }
+
+    #[test]
+    fn waits_twice_as_long_after_each_failure() {
+        let policy = RetryPolicy::default();
+        let delays: Vec<u64> = (1..=5).map(|a| policy.delay(a).as_secs()).collect();
+        assert_eq!(delays, [1, 2, 4, 8, 16]);
     }
 
     #[tokio::test]

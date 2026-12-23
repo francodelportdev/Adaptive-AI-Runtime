@@ -252,8 +252,12 @@ fn print_progress(event: Event<'_>) {
                 .saturating_mul(100)
                 .checked_div(progress.total_bytes)
                 .unwrap_or(0);
+            let attempt = progress
+                .reconnect
+                .map(|r| format!(" ({}/{})", r.attempt, r.max_attempts))
+                .unwrap_or_default();
             eprint!(
-                "\r{:?}: {percent}% ({} of {} MB)   ",
+                "\r{:?}{attempt}: {percent}% ({} of {} MB)   ",
                 progress.phase,
                 progress.received_bytes / 1_000_000,
                 progress.total_bytes / 1_000_000

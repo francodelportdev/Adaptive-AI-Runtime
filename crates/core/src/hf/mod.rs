@@ -18,8 +18,8 @@ pub use curated::{
     representative_quant,
 };
 pub use download::{
-    DISK_RESERVE, DownloadPhase, DownloadPlan, DownloadProgress, PartialDownload, discard,
-    download, download_id, list_partials, partial_plan, repo_dir_name,
+    DISK_RESERVE, DownloadPhase, DownloadPlan, DownloadProgress, PartialDownload, Reconnect,
+    RetryPolicy, discard, download, download_id, list_partials, partial_plan, repo_dir_name,
 };
 pub use error::HfError;
 pub use plans::{

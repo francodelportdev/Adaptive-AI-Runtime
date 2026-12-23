@@ -21,6 +21,8 @@ pub enum Behavior {
     Stall,
     // Answers like a gated repo
     Gated,
+    // Closes every connection without answering, like a network that is down
+    Down,
 }
 
 pub struct TestServer {
@@ -49,6 +51,9 @@ pub async fn serve(files: HashMap<String, Vec<u8>>, behavior: Arc<Mutex<Behavior
                 }
                 let path = request.split_whitespace().nth(1).unwrap_or("/").to_owned();
                 stats.requests.lock().expect("lock").push(request.clone());
+                if behavior == Behavior::Down {
+                    return;
+                }
                 let range = request.lines().find_map(|l| {
                     let lower = l.to_lowercase();
                     lower
