@@ -69,7 +69,14 @@ impl HfError {
             Self::ChecksumMismatch(_) => "checksumMismatch",
             Self::Busy => "busy",
             Self::Cancelled => "cancelled",
-            Self::Model(_) => "model",
+            // Why a header could not be read, for the user to tell apart
+            Self::Model(error) => match error {
+                ModelError::NotGguf => "notGguf",
+                ModelError::UnsupportedVersion(_) => "unsupportedVersion",
+                ModelError::UnsupportedQuantization(_) => "unsupportedQuantization",
+                ModelError::Truncated | ModelError::Corrupt(_) => "corrupt",
+                ModelError::Io(_) | ModelError::Task(_) => "model",
+            },
             Self::Plan(_) => "plan",
             Self::Library(_) => "library",
             Self::Settings(RuntimeError::Keyring(_)) => "keyring",
@@ -79,6 +86,18 @@ impl HfError {
     }
 
     // Recovers an error that crossed a `Read` implementation as an I/O error
+    // The file itself cannot run on llama.cpp, unlike failures to reach or read it
+    pub fn is_incompatible(&self) -> bool {
+        matches!(
+            self,
+            Self::Model(
+                ModelError::NotGguf
+                    | ModelError::UnsupportedVersion(_)
+                    | ModelError::UnsupportedQuantization(_)
+            )
+        )
+    }
+
     pub fn from_model(error: ModelError) -> Self {
         match error {
             ModelError::Io(io) if io.get_ref().is_some_and(|e| e.is::<HfError>()) => io

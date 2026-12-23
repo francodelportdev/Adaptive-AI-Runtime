@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::error::HfError;
+use super::plans::fits;
 use super::quants::{QualityTier, QuantFiles, quality_rank};
-use crate::recommender::{Plan, PlanStatus, UsabilityLevel};
+use crate::recommender::{Plan, UsabilityLevel};
 
 // Repos picked by hand, each one checked against the Hugging Face API (see the tests)
 const CURATED: &str = include_str!("curated.json");
@@ -94,13 +95,17 @@ pub struct QuickPlan {
     pub size_bytes: Option<u64>,
     pub plan: Option<Plan>,
     pub error: Option<HfError>,
+    // Runs from memory with at least MIN_USEFUL_CONTEXT
+    pub fits: bool,
+    // No quantization could be read in a way llama.cpp loads
+    pub incompatible: bool,
 }
 
 impl QuickPlan {
     // Runs from memory at a speed fit for conversation, or with no speed measured yet
     fn suits_chat(&self) -> bool {
         self.plan.as_ref().is_some_and(|plan| {
-            matches!(plan.status, PlanStatus::Comfortable | PlanStatus::Tight)
+            fits(plan)
                 && plan.usability.as_ref().is_none_or(|u| {
                     matches!(
                         u.level,

@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "../components/Alert";
 import { PageBody } from "../components/PageBody";
 import { PageHeader } from "../components/PageHeader";
 import { SectionLabel } from "../components/SectionLabel";
+import { NoBackendNotice } from "../features/backends/components/NoBackendNotice";
 import { DownloadsPanel } from "../features/hf/components/DownloadsPanel";
 import { RepoDetail } from "../features/hf/components/RepoDetail";
 import { SearchPanel } from "../features/hf/components/SearchPanel";
@@ -21,11 +22,20 @@ const TABS: readonly Tab[] = ["library", "discover"];
 
 interface ModelsPageProps {
   onOpenChat: () => void;
+  onOpenSettings: () => void;
   initialTab?: Tab;
   initialRepo?: string;
+  // A library model to open, by id
+  initialModel?: string;
 }
 
-export function ModelsPage({ onOpenChat, initialTab = "library", initialRepo }: ModelsPageProps) {
+export function ModelsPage({
+  onOpenChat,
+  onOpenSettings,
+  initialTab = "library",
+  initialRepo,
+  initialModel,
+}: ModelsPageProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>(initialRepo ? "discover" : initialTab);
   const [repo, setRepo] = useState<string | null>(initialRepo ?? null);
@@ -33,16 +43,26 @@ export function ModelsPage({ onOpenChat, initialTab = "library", initialRepo }: 
   const analysis = useModelAnalysis();
   const tabsId = useId();
 
-  const showInLibrary = (id: string) => {
-    setTab("library");
-    const entry = library.models.find((m) => m.id === id);
-    if (entry) void analysis.analyzePath(entry.path);
-  };
+  // Opens the requested model once the library has loaded it
+  const opened = useRef(false);
+  const { analyzePath } = analysis;
+  useEffect(() => {
+    if (opened.current || !initialModel) return;
+    const entry = library.models.find((m) => m.id === initialModel);
+    if (!entry) return;
+    opened.current = true;
+    void analyzePath(entry.path);
+  }, [initialModel, library.models, analyzePath]);
 
   return (
     <>
       <PageHeader title={t("nav.models")} />
+<<<<<<< HEAD
+      <PageBody scroll={tab === "library"}>
+=======
       <PageBody>
+        <NoBackendNotice onOpenSettings={onOpenSettings} />
+>>>>>>> fix/first-run-downloads
         <div role="tablist" aria-label={t("models.tabs.label")} className="flex gap-1 border-b border-border">
           {TABS.map((id) => (
             <button
@@ -65,12 +85,12 @@ export function ModelsPage({ onOpenChat, initialTab = "library", initialRepo }: 
           role="tabpanel"
           id={`${tabsId}-${tab}-panel`}
           aria-labelledby={`${tabsId}-${tab}`}
-          className="flex flex-1 flex-col gap-4"
+          className="flex min-h-0 flex-1 flex-col gap-4"
         >
           {tab === "library" ? (
             <LibraryTab library={library} analysis={analysis} onOpenChat={onOpenChat} />
           ) : (
-            <DiscoverTab repo={repo} onSelect={setRepo} library={library.models} onShowLibrary={showInLibrary} />
+            <DiscoverTab repo={repo} onSelect={setRepo} library={library.models} />
           )}
         </div>
       </PageBody>
@@ -82,16 +102,21 @@ interface DiscoverTabProps {
   repo: string | null;
   onSelect: (repo: string) => void;
   library: ModelEntry[];
-  onShowLibrary: (id: string) => void;
 }
 
-function DiscoverTab({ repo, onSelect, library, onShowLibrary }: DiscoverTabProps) {
+function DiscoverTab({ repo, onSelect, library }: DiscoverTabProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-1 gap-6">
+    <div className="flex min-h-0 flex-1 gap-6">
       <SearchPanel selected={repo} onSelect={onSelect} />
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+<<<<<<< HEAD
+      {/* Scrolls on its own, so the details stay in view while the list moves */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
         <DownloadsPanel onShowLibrary={onShowLibrary} />
+=======
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <DownloadsPanel />
+>>>>>>> fix/first-run-downloads
         <section
           aria-label={t("hf.detail")}
           className="flex min-w-0 flex-1 flex-col gap-4 rounded-card border border-border bg-panel px-6 py-5.5"

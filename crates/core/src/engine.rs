@@ -67,10 +67,26 @@ pub struct ModelOverview {
     pub plan: Option<Plan>,
 }
 
+// Debug builds can point at a local mirror, to try downloads over a connection that drops.
+// Release builds always use Hugging Face
+fn hf_url_override() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var("ADAPTIVE_RUNTIME_HF_URL")
+            .ok()
+            .filter(|url| !url.is_empty())
+    } else {
+        None
+    }
+}
+
 // One download at a time, so they do not compete for bandwidth and disk
 #[derive(Default)]
 struct DownloadSlot {
     active: std::sync::Mutex<Option<(watch::Sender<bool>, DownloadProgress)>>,
+    // Set when the running download is cancelled rather than paused: its parts are deleted
+    // once it has stopped writing
+    discard: std::sync::atomic::AtomicBool,
+    retry: hf::RetryPolicy,
 }
 
 // Frees the slot however the download ends
@@ -663,7 +679,11 @@ impl Engine {
             }
             None => None,
         };
-        HfClient::new(HF_URL, token)
+        match hf_url_override() {
+            // The saved token belongs to Hugging Face, never to a local mirror
+            Some(base) => HfClient::new(&base, None),
+            None => HfClient::new(HF_URL, token),
+        }
     }
 
     pub async fn hf_search(
@@ -741,34 +761,52 @@ impl Engine {
         let plans = repos.iter().map(|repo| {
             let (client, budget, limit) = (&client, &budget, Arc::clone(&limit));
             async move {
-                let quick = |quant: Option<&hf::QuantFiles>, plan, error| QuickPlan {
-                    repo: repo.clone(),
-                    quant: quant.map(|q| q.quant.clone()),
-                    size_bytes: quant.map(|q| q.size_bytes),
-                    plan,
-                    error,
-                };
+                let quick =
+                    |quant: Option<&hf::QuantFiles>, plan: Option<Plan>, error, incompatible| {
+                        QuickPlan {
+                            repo: repo.clone(),
+                            quant: quant.map(|q| q.quant.clone()),
+                            size_bytes: quant.map(|q| q.size_bytes),
+                            fits: plan.as_ref().is_some_and(hf::fits),
+                            plan,
+                            error,
+                            incompatible,
+                        }
+                    };
                 let info = match self.repo_info(client, repo).await {
                     Ok(info) => info,
-                    Err(error) => return quick(None, None, Some(error)),
+                    Err(error) => return quick(None, None, Some(error), false),
                 };
                 let quants = hf::group_quants(&info.files);
-                let Some(chosen) = hf::representative_quant(&quants) else {
-                    return quick(None, None, None);
+                let Some(first) = hf::representative_quant(&quants) else {
+                    return quick(None, None, None, false);
                 };
-                let analyzed = self
-                    .analyze(
-                        client,
-                        &info.id,
-                        &info.revision,
-                        chosen.files.clone(),
-                        limit,
-                    )
-                    .await;
-                match analyzed {
-                    Ok(model) => quick(Some(chosen), Some(recommend(&model.profile, budget)), None),
-                    Err(error) => quick(Some(chosen), None, Some(error)),
+                // A file llama.cpp cannot load says little about the others, so they are
+                // tried in turn before the repo is called incompatible
+                let others = quants.iter().filter(|q| q.quant != first.quant);
+                let mut first_error = None;
+                for chosen in std::iter::once(first).chain(others) {
+                    let analyzed = self
+                        .analyze(
+                            client,
+                            &info.id,
+                            &info.revision,
+                            chosen.files.clone(),
+                            Arc::clone(&limit),
+                        )
+                        .await;
+                    match analyzed {
+                        Ok(model) => {
+                            let plan = recommend(&model.profile, budget);
+                            return quick(Some(chosen), Some(plan), None, false);
+                        }
+                        Err(error) if error.is_incompatible() => {
+                            first_error.get_or_insert(error);
+                        }
+                        Err(error) => return quick(Some(chosen), None, Some(error), false),
+                    }
                 }
+                quick(Some(first), None, first_error, true)
             }
         });
         Ok(futures_join_all(plans).await)
@@ -883,14 +921,7 @@ impl Engine {
         plan: DownloadPlan,
     ) -> Result<ModelEntry, HfError> {
         let (sender, mut cancel) = watch::channel(false);
-        let idle = DownloadProgress {
-            id: plan.id(),
-            repo: plan.repo.clone(),
-            quant: plan.quant.clone(),
-            phase: hf::DownloadPhase::Checking,
-            received_bytes: 0,
-            total_bytes: plan.total_bytes(),
-        };
+        let idle = DownloadProgress::new(&plan, 0);
         {
             let mut active = self.download.active.lock().map_err(|_| HfError::Busy)?;
             if active.is_some() {
@@ -898,6 +929,9 @@ impl Engine {
             }
             *active = Some((sender, idle));
         }
+        self.download
+            .discard
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         let _guard = DownloadGuard(&self.download);
         let on_progress = |progress: &DownloadProgress| {
             if let Ok(mut active) = self.download.active.lock()
@@ -907,14 +941,25 @@ impl Engine {
             }
             (self.events)(Event::DownloadProgress(progress));
         };
-        let first = hf::download(
+        let result = hf::download(
             &client,
             self.library.dir(),
             &plan,
             &mut cancel,
+            self.download.retry,
             &on_progress,
         )
-        .await?;
+        .await;
+        // The download has stopped and released its lock, so its parts can go
+        if matches!(result, Err(HfError::Cancelled))
+            && self
+                .download
+                .discard
+                .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            hf::discard(self.library.dir(), &plan.id())?;
+        }
+        let first = result?;
         let origin = Origin {
             repo: plan.repo,
             revision: plan.revision,
@@ -945,9 +990,18 @@ impl Engine {
             .collect()
     }
 
+    // Deletes an unfinished download. The running one is stopped first and deletes its own
+    // parts once it has, so this returns before they are gone
     pub fn hf_discard_download(&self, id: &str) -> Result<(), HfError> {
-        if self.hf_active_download().is_some_and(|p| p.id == id) {
-            return Err(HfError::Busy);
+        if let Ok(active) = self.download.active.lock()
+            && let Some((sender, progress)) = active.as_ref()
+            && progress.id == id
+        {
+            self.download
+                .discard
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            sender.send_replace(true);
+            return Ok(());
         }
         hf::discard(self.library.dir(), id)
     }

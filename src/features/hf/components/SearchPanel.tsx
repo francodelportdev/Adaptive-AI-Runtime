@@ -1,3 +1,4 @@
+import { ChevronRight, SlidersHorizontal } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../../components/Badge";
@@ -47,6 +48,11 @@ export function SearchPanel({ selected, onSelect }: SearchPanelProps) {
   const [error, setError] = useState<HfError | null>(null);
   const request = useRef(0);
   const plans = useQuickPlanMap();
+  const filtersId = useId();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = (Object.keys(DEFAULT_FILTERS) as (keyof FilterState)[]).filter(
+    (key) => filters[key] !== DEFAULT_FILTERS[key],
+  ).length;
 
   useEffect(() => {
     invokeCommand("hf_curated").then(setCurated, () => setCurated([]));
@@ -95,7 +101,7 @@ export function SearchPanel({ selected, onSelect }: SearchPanelProps) {
   };
 
   return (
-    <section aria-label={t("hf.search.title")} className="flex w-72 shrink-0 flex-col gap-2.5 xl:w-80">
+    <section aria-label={t("hf.search.title")} className="flex min-h-0 w-72 shrink-0 flex-col gap-2.5 xl:w-80">
       <SectionLabel>{t("hf.search.title")}</SectionLabel>
       <form onSubmit={submit} className="flex gap-2">
         <label htmlFor={inputId} className="sr-only">
@@ -114,55 +120,82 @@ export function SearchPanel({ selected, onSelect }: SearchPanelProps) {
           {t("hf.search.submit")}
         </Button>
       </form>
-      <SearchFiltersForm value={filters} onChange={changeFilters} />
-      <p className="text-xs text-muted">{t(filters.use ? "hf.filters.useHint" : "hf.search.hint")}</p>
-      {!showCurated && (
-        <button
-          type="button"
-          onClick={() => {
-            request.current += 1;
-            setResults(null);
-            setSearching(false);
-          }}
-          className="self-start text-xs text-accent hover:underline"
-        >
-          {t("hf.curated.back")}
-        </button>
-      )}
-      {error && <HfErrorAlert error={error} />}
-      {searching && (
-        <p role="status" className="text-muted">
-          {t("hf.search.searching")}
-        </p>
-      )}
-      {showCurated ? (
-        <div className="flex flex-col gap-3 overflow-y-auto" aria-label={t("hf.curated.title")}>
-          <p className="text-xs text-muted">{t("hf.curated.hint")}</p>
-          {USE_CASES.map((use) => {
-            const group = curated.filter((m) => m.use === use && visible.has(m.repo));
-            if (group.length === 0) return null;
-            return (
-              <section key={use} aria-label={t(`hf.use.${use}`)} className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold text-muted">{t(`hf.use.${use}`)}</h3>
-                <ul className="flex flex-col gap-2">{group.map((m) => item(m.repo))}</ul>
-              </section>
-            );
-          })}
-          {visible.size === 0 && <p className="text-muted">{t("hf.filters.noneMatch")}</p>}
-        </div>
-      ) : (
-        !searching && (
-          <>
-            {results.length === 0 && <p className="text-muted">{t("hf.search.none")}</p>}
-            {results.length > 0 && visible.size === 0 && <p className="text-muted">{t("hf.filters.noneMatch")}</p>}
-            {visible.size > 0 && (
-              <ul className="flex flex-col gap-2 overflow-y-auto" aria-label={t("hf.search.results")}>
-                {results.filter((r) => visible.has(r.id)).map((r) => item(r.id))}
-              </ul>
+      <div className="flex shrink-0 flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="flex items-center gap-1.5 self-start rounded-control text-xs font-medium text-text-soft hover:text-text"
+          >
+            <ChevronRight aria-hidden="true" className={`size-3.5 transition-transform ${filtersOpen ? "rotate-90" : ""}`} />
+            <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+            {t("hf.filters.label")}
+            {activeFilters > 0 && (
+              <span className="rounded-full bg-accent px-1.5 tabular-nums text-on-accent">
+                {activeFilters}
+                <span className="sr-only">{` ${t("hf.filters.active", { count: activeFilters })}`}</span>
+              </span>
             )}
-          </>
-        )
-      )}
+          </button>
+          {!showCurated && (
+            <button
+              type="button"
+              onClick={() => {
+                request.current += 1;
+                setResults(null);
+                setSearching(false);
+              }}
+              className="text-xs text-accent hover:underline"
+            >
+              {t("hf.curated.back")}
+            </button>
+          )}
+        </div>
+        <div id={filtersId} hidden={!filtersOpen}>
+          <SearchFiltersForm value={filters} onChange={changeFilters} />
+        </div>
+        {error && <HfErrorAlert error={error} />}
+        {searching && (
+          <p role="status" className="text-muted">
+            {t("hf.search.searching")}
+          </p>
+        )}
+      </div>
+      {/* Only the list scrolls, so the search box and filters stay in reach */}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-1">
+        <p className="text-xs text-muted">
+          {filters.use ? t("hf.filters.useHint") : t(showCurated ? "hf.curated.hint" : "hf.search.hint")}
+        </p>
+        {showCurated ? (
+          <div className="flex flex-col gap-3" aria-label={t("hf.curated.title")}>
+            {USE_CASES.map((use) => {
+              const group = curated.filter((m) => m.use === use && visible.has(m.repo));
+              if (group.length === 0) return null;
+              return (
+                <section key={use} aria-label={t(`hf.use.${use}`)} className="flex flex-col gap-2">
+                  <h3 className="text-xs font-semibold text-muted">{t(`hf.use.${use}`)}</h3>
+                  <ul className="flex flex-col gap-2">{group.map((m) => item(m.repo))}</ul>
+                </section>
+              );
+            })}
+            {visible.size === 0 && <p className="text-muted">{t("hf.filters.noneMatch")}</p>}
+          </div>
+        ) : (
+          !searching && (
+            <>
+              {results.length === 0 && <p className="text-muted">{t("hf.search.none")}</p>}
+              {results.length > 0 && visible.size === 0 && <p className="text-muted">{t("hf.filters.noneMatch")}</p>}
+              {visible.size > 0 && (
+                <ul className="flex flex-col gap-2" aria-label={t("hf.search.results")}>
+                  {results.filter((r) => visible.has(r.id)).map((r) => item(r.id))}
+                </ul>
+              )}
+            </>
+          )
+        )}
+      </div>
     </section>
   );
 }

@@ -5,12 +5,55 @@ use super::client::{Gate, RepoInfo};
 use super::error::HfError;
 use super::quants::{QualityTier, QuantFiles, quality_rank};
 use crate::benchmark::MeasuredBandwidth;
-use crate::recommender::{MemoryBudget, Plan, PlanStatus, recommend};
+use crate::recommender::{MemoryBudget, Plan, PlanStatus, UsabilityLevel, recommend};
 
 // Generation on the CPU is bound by memory bandwidth, so its speed falls with the bytes read
 // per token. The balanced choice moves to a higher-quality quant only while it keeps this
 // share of the speed of the fastest quant that runs as well
 pub const MIN_SPEED_SHARE: f64 = 0.7;
+// Smaller contexts hold little more than a short question and answer, so no quant that only
+// fits with less is recommended
+pub const MIN_USEFUL_CONTEXT: u64 = 4096;
+
+// Runs from memory with a context worth using
+pub fn fits(plan: &Plan) -> bool {
+    matches!(plan.status, PlanStatus::Comfortable | PlanStatus::Tight)
+        && plan.context_size >= MIN_USEFUL_CONTEXT
+}
+
+// Below this size, models lose more from 3-bit quantization, so the balanced choice keeps
+// to 4-bit types or better
+pub const SMALL_MODEL_PARAMETERS: u64 = 8_000_000_000;
+
+// Order of the tiers, best last; unknown names cannot be judged and are not ranked
+fn tier_level(tier: QualityTier) -> Option<u8> {
+    match tier {
+        QualityTier::VeryLow => Some(1),
+        QualityTier::Low => Some(2),
+        QualityTier::Balanced => Some(3),
+        QualityTier::High => Some(4),
+        QualityTier::NearOriginal => Some(5),
+        QualityTier::Original => Some(6),
+        QualityTier::Unknown => None,
+    }
+}
+
+fn at_least(tier: QualityTier, floor: QualityTier) -> bool {
+    match (tier_level(tier), tier_level(floor)) {
+        (Some(tier), Some(floor)) => tier >= floor,
+        // A name that says nothing about quality is not ruled out
+        _ => true,
+    }
+}
+
+// The lowest tier the balanced choice accepts: never below 3-bit, and 4-bit for small models
+pub fn balanced_floor(parameter_count: Option<u64>) -> QualityTier {
+    match parameter_count {
+        Some(count) if count < SMALL_MODEL_PARAMETERS => QualityTier::Balanced,
+        _ => QualityTier::Low,
+    }
+}
+
 // Without a measured speed, the balanced choice stops at the usual size and quality balance
 pub const BALANCED_CEILING: &str = "Q5_K_M";
 
@@ -75,7 +118,11 @@ pub enum Rule {
     // Among the quants with the largest context, without a measured speed: the best quality
     // up to BALANCED_CEILING
     Balanced { ceiling: String },
+    // The best quality that is at least usable at its estimated speed
     BestQuality,
+    // Nothing reaches a usable speed, so the best quality that runs, slowly
+    BestQualitySlow,
+    // The balanced choice among the quants that allow the largest context
     LargestContext,
 }
 
@@ -103,6 +150,8 @@ pub struct Tradeoff {
 #[serde(rename_all = "camelCase")]
 pub struct Recommendation {
     pub quant: String,
+    // So a choice below the balanced tier can say what it costs
+    pub quality: QualityTier,
     pub status: PlanStatus,
     pub rule: Rule,
     pub tradeoff: Option<Tradeoff>,
@@ -150,6 +199,14 @@ pub struct RepoPlans {
     pub bandwidth: Option<MeasuredBandwidth>,
     // Set when no header could be read, e.g. a gated repo without access
     pub access_error: Option<HfError>,
+    // The largest context a quant fits with, when every one that fits stays below
+    // MIN_USEFUL_CONTEXT and nothing is recommended for that reason
+    pub small_context_only: Option<u64>,
+    // Every file failed in a way llama.cpp cannot load: not GGUF, an unsupported version or
+    // a removed quantization type
+    pub incompatible: bool,
+    // Set when only quants below this tier fit, so nothing is recommended as balanced
+    pub balanced_floor: Option<QualityTier>,
 }
 
 // Errors that would repeat for every quantization of the repo
@@ -210,8 +267,30 @@ pub fn plan_quants(
     if plans.iter().any(|q| q.plan.is_some()) {
         access_error = access_error.filter(|e| matches!(e, HfError::Gated { .. }));
     }
-    let recommendations = recommend_all(&plans);
+    let recommendations = recommend_all(&plans, parameter_count);
+    let balanced_floor = (recommendations.balanced.is_none()
+        && plans.iter().any(|q| q.plan.as_ref().is_some_and(fits)))
+    .then(|| balanced_floor(parameter_count));
+    let small_context_only = recommendations
+        .balanced
+        .is_none()
+        .then(|| {
+            plans
+                .iter()
+                .filter_map(|q| q.plan.as_ref())
+                .filter(|p| matches!(p.status, PlanStatus::Comfortable | PlanStatus::Tight))
+                .map(|p| p.context_size)
+                .max()
+        })
+        .flatten();
+    let incompatible = !plans.is_empty()
+        && plans
+            .iter()
+            .all(|q| q.error.as_ref().is_some_and(HfError::is_incompatible));
     RepoPlans {
+        small_context_only,
+        incompatible,
+        balanced_floor,
         recommended: recommendations.get(priority).map(|r| r.quant.clone()),
         recommendations,
         priority,
@@ -239,68 +318,148 @@ fn best<'a>(candidates: impl Iterator<Item = &'a QuantPlan>) -> Option<&'a Quant
     })
 }
 
-// Applies a priority to the quants that run comfortably, or else to those that fit tightly
-fn choose(plans: &[QuantPlan], priority: QuantPriority) -> Option<(&QuantPlan, PlanStatus, Rule)> {
+// The balanced rule over some candidates: the floor, then the largest context among them, then
+// the best quality that keeps most of the speed of the fastest 4-bit or better quant
+fn balanced_pick<'a>(
+    candidates: &[&'a QuantPlan],
+    floor: QualityTier,
+) -> Option<(&'a QuantPlan, Rule)> {
+    let allowed: Vec<&QuantPlan> = candidates
+        .iter()
+        .copied()
+        .filter(|q| at_least(q.quality, floor))
+        .collect();
+    // 1- and 2-bit files are fast because they drop so much, so the speed to keep is measured
+    // against the fastest 4-bit or better quant
+    let reference = allowed.iter().copied().min_by(|a, b| {
+        let rank = |q: &QuantPlan| !at_least(q.quality, QualityTier::Balanced);
+        rank(a)
+            .cmp(&rank(b))
+            .then(a.bytes_read().cmp(&b.bytes_read()))
+            .then(b.quality_rank.cmp(&a.quality_rank))
+    })?;
+    let largest_context = allowed.iter().map(|q| q.context()).max().unwrap_or(0);
+    let widest = allowed
+        .iter()
+        .copied()
+        .filter(|q| q.context() == largest_context);
+    if allowed
+        .iter()
+        .any(|q| q.estimated_tokens_per_second.is_some())
+    {
+        let limit = reference.bytes_read() as f64 / MIN_SPEED_SHARE;
+        let quick = widest.filter(|q| q.bytes_read() as f64 <= limit);
+        let rule = Rule::KeepsSpeed {
+            min_speed_share_percent: percent(MIN_SPEED_SHARE),
+        };
+        Some((best(quick)?, rule))
+    } else {
+        let ceiling = quality_rank(BALANCED_CEILING);
+        let widest: Vec<&QuantPlan> = widest.collect();
+        let balanced = widest.iter().copied().filter(|q| q.quality_rank <= ceiling);
+        let chosen = best(balanced).or_else(|| best(widest.iter().copied()))?;
+        let rule = Rule::Balanced {
+            ceiling: BALANCED_CEILING.to_owned(),
+        };
+        Some((chosen, rule))
+    }
+}
+
+// Usable or better when a speed is estimated; the same rounded speed the label shows
+fn usable(quant: &QuantPlan) -> bool {
+    quant
+        .plan
+        .as_ref()
+        .and_then(|p| p.usability.as_ref())
+        .is_some_and(|u| {
+            matches!(
+                u.level,
+                UsabilityLevel::Interactive | UsabilityLevel::Usable
+            )
+        })
+}
+
+// Applies a priority to the quants that run comfortably, or else to those that fit tightly.
+// No priority picks what is fast but useless (below the quality floor) or best but impractical
+fn choose(
+    plans: &[QuantPlan],
+    priority: QuantPriority,
+    floor: QualityTier,
+) -> Option<(&QuantPlan, PlanStatus, Rule)> {
     for status in [PlanStatus::Comfortable, PlanStatus::Tight] {
         let runs: Vec<&QuantPlan> = plans
             .iter()
-            .filter(|q| q.plan.as_ref().is_some_and(|p| p.status == status))
+            .filter(|q| {
+                q.plan
+                    .as_ref()
+                    .is_some_and(|p| p.status == status && p.context_size >= MIN_USEFUL_CONTEXT)
+            })
             .collect();
-        let Some(fastest) = runs.iter().copied().min_by(|a, b| {
-            a.bytes_read()
-                .cmp(&b.bytes_read())
-                .then(b.quality_rank.cmp(&a.quality_rank))
-        }) else {
-            continue;
-        };
-        let largest_context = runs.iter().map(|q| q.context()).max().unwrap_or(0);
+        let allowed: Vec<&QuantPlan> = runs
+            .iter()
+            .copied()
+            .filter(|q| at_least(q.quality, floor))
+            .collect();
         let chosen = match priority {
-            QuantPriority::Speed => (fastest, Rule::Fastest),
-            QuantPriority::Quality => (best(runs.iter().copied())?, Rule::BestQuality),
-            QuantPriority::Context => {
-                let widest = runs
+            QuantPriority::Speed => allowed
+                .iter()
+                .copied()
+                .min_by(|a, b| {
+                    a.bytes_read()
+                        .cmp(&b.bytes_read())
+                        .then(b.quality_rank.cmp(&a.quality_rank))
+                })
+                .map(|q| (q, Rule::Fastest)),
+            QuantPriority::Quality => {
+                let estimated = allowed
                     .iter()
-                    .copied()
-                    .filter(|q| q.context() == largest_context);
-                (best(widest)?, Rule::LargestContext)
-            }
-            QuantPriority::Balanced => {
-                let widest = runs
-                    .iter()
-                    .copied()
-                    .filter(|q| q.context() == largest_context);
-                if runs.iter().any(|q| q.estimated_tokens_per_second.is_some()) {
-                    let limit = fastest.bytes_read() as f64 / MIN_SPEED_SHARE;
-                    let quick = widest.filter(|q| q.bytes_read() as f64 <= limit);
-                    let rule = Rule::KeepsSpeed {
-                        min_speed_share_percent: percent(MIN_SPEED_SHARE),
-                    };
-                    (best(quick)?, rule)
+                    .any(|q| q.estimated_tokens_per_second.is_some());
+                if !estimated {
+                    best(allowed.iter().copied()).map(|q| (q, Rule::BestQuality))
                 } else {
-                    let ceiling = quality_rank(BALANCED_CEILING);
-                    let widest: Vec<&QuantPlan> = widest.collect();
-                    let balanced = widest.iter().copied().filter(|q| q.quality_rank <= ceiling);
-                    let chosen = best(balanced).or_else(|| best(widest.iter().copied()))?;
-                    let rule = Rule::Balanced {
-                        ceiling: BALANCED_CEILING.to_owned(),
-                    };
-                    (chosen, rule)
+                    best(allowed.iter().copied().filter(|q| usable(q)))
+                        .map(|q| (q, Rule::BestQuality))
+                        .or_else(|| {
+                            best(allowed.iter().copied()).map(|q| (q, Rule::BestQualitySlow))
+                        })
                 }
             }
+            QuantPriority::Context => {
+                let largest = runs.iter().map(|q| q.context()).max().unwrap_or(0);
+                let widest: Vec<&QuantPlan> = runs
+                    .iter()
+                    .copied()
+                    .filter(|q| q.context() == largest)
+                    .collect();
+                balanced_pick(&widest, floor).map(|(q, _)| (q, Rule::LargestContext))
+            }
+            QuantPriority::Balanced => balanced_pick(&runs, floor),
         };
-        return Some((chosen.0, status, chosen.1));
+        if let Some((quant, rule)) = chosen {
+            return Some((quant, status, rule));
+        }
     }
     None
 }
 
 // Each recommendation is compared with the balanced one; the balanced one with the fastest
-pub fn recommend_all(plans: &[QuantPlan]) -> Recommendations {
-    let balanced = choose(plans, QuantPriority::Balanced).map(|(q, _, _)| q);
-    let fastest = choose(plans, QuantPriority::Speed).map(|(q, _, _)| q);
+pub fn recommend_all(plans: &[QuantPlan], parameter_count: Option<u64>) -> Recommendations {
+    let floor = balanced_floor(parameter_count);
+    let balanced = choose(plans, QuantPriority::Balanced, floor).map(|(q, _, _)| q);
+    // Balanced is compared with the fastest 4-bit or better quant, like its speed rule
+    let reference = plans
+        .iter()
+        .filter(|q| at_least(q.quality, QualityTier::Balanced))
+        .filter(|q| q.plan.as_ref().is_some_and(fits))
+        .min_by(|a, b| {
+            a.bytes_read()
+                .cmp(&b.bytes_read())
+                .then(b.quality_rank.cmp(&a.quality_rank))
+        });
     let build = |priority: QuantPriority| {
-        let (chosen, status, rule) = choose(plans, priority)?;
+        let (chosen, status, rule) = choose(plans, priority, floor)?;
         let baseline = if priority == QuantPriority::Balanced {
-            fastest
+            reference
         } else {
             balanced
         };
@@ -309,6 +468,7 @@ pub fn recommend_all(plans: &[QuantPlan]) -> Recommendations {
             .map(|b| tradeoff(chosen, b));
         Some(Recommendation {
             quant: chosen.quant.clone(),
+            quality: chosen.quality,
             status,
             rule,
             tradeoff,
@@ -450,7 +610,7 @@ mod tests {
                 plan.context_size = *context;
             }
         }
-        plans.recommendations = recommend_all(&plans.quants);
+        plans.recommendations = recommend_all(&plans.quants, plans.parameter_count);
     }
 
     fn pick(plans: &RepoPlans, priority: QuantPriority) -> &str {
@@ -549,9 +709,9 @@ mod tests {
         let mut plans = plans_for(&QWEN3_4B, None);
         with_contexts(&mut plans, &[32 * K, 16 * K, 16 * K, 16 * K, 8 * K]);
         assert_eq!(pick(&plans, QuantPriority::Context), "Q4_K_M");
-        // When every quant allows the same context, quality decides
+        // When every quant allows the same context, the balanced rule decides
         with_contexts(&mut plans, &[32 * K; 5]);
-        assert_eq!(pick(&plans, QuantPriority::Context), "Q8_0");
+        assert_eq!(pick(&plans, QuantPriority::Context), "Q5_K_M");
     }
 
     #[test]
@@ -622,5 +782,183 @@ mod tests {
                 .all(|q| q.plan.is_none() && q.error.is_none())
         );
         assert_eq!(plans.recommended, None);
+    }
+
+    #[test]
+    fn recommends_nothing_below_the_minimum_context() {
+        let mut small = model(2_497 * MB);
+        small.profile.max_context = Some(2048);
+        let plans = plan_quants(
+            &repo(),
+            vec![quant("Q4_K_M", 2_497 * MB)],
+            vec![Ok(small)],
+            &budget(None),
+            QuantPriority::Balanced,
+        );
+        assert_eq!(
+            plans.quants[0].plan.as_ref().map(|p| p.context_size),
+            Some(2048)
+        );
+        assert_eq!(plans.recommended, None);
+        assert_eq!(plans.recommendations, Recommendations::default());
+        assert_eq!(plans.small_context_only, Some(2048));
+        assert!(!plans.incompatible);
+
+        let roomy = plans_for(&QWEN3_4B, None);
+        assert_eq!(roomy.small_context_only, None);
+    }
+
+    #[test]
+    fn marks_repos_llama_cpp_cannot_load() {
+        use crate::model::ModelError;
+        let quants = vec![quant("Q4_0_4_4", GB), quant("Q4_0_4_8", GB)];
+        let errors = || HfError::Model(ModelError::UnsupportedQuantization("Q4_0_4_4"));
+        let plans = plan_quants(
+            &repo(),
+            quants,
+            vec![Err(errors()), Err(errors())],
+            &budget(None),
+            QuantPriority::Balanced,
+        );
+        assert!(plans.incompatible);
+        assert_eq!(
+            plans.quants[0].error.as_ref().map(HfError::kind),
+            Some("unsupportedQuantization")
+        );
+
+        let quants = vec![quant("Q4_K_M", GB), quant("Q5_0", GB)];
+        let mixed = vec![Err(errors()), Err(HfError::HeaderTooLarge(1))];
+        let plans = plan_quants(
+            &repo(),
+            quants,
+            mixed,
+            &budget(None),
+            QuantPriority::Balanced,
+        );
+        assert!(!plans.incompatible);
+    }
+
+    // unsloth/Qwen3-4B-Instruct-2507-GGUF, with 1- and 2-bit files much faster than the rest
+    fn qwen3_4b_2507(bandwidth: Option<MeasuredBandwidth>) -> RepoPlans {
+        #[derive(serde::Deserialize)]
+        struct File {
+            path: String,
+            size: u64,
+        }
+        let files: Vec<File> =
+            serde_json::from_str(include_str!("fixtures/files-qwen3-4b-instruct-2507.json"))
+                .expect("fixture");
+        let files: Vec<crate::hf::RepoFile> = files
+            .into_iter()
+            .map(|f| crate::hf::RepoFile {
+                path: f.path,
+                size_bytes: f.size,
+                sha256: None,
+            })
+            .collect();
+        let quants = super::super::group_quants(&files);
+        let models = quants.iter().map(|q| Ok(model(q.size_bytes))).collect();
+        plan_quants(
+            &repo(),
+            quants,
+            models,
+            &budget(bandwidth),
+            QuantPriority::Balanced,
+        )
+    }
+
+    #[test]
+    fn balanced_ignores_extreme_low_bit_files() {
+        for bandwidth in [None, Some(bandwidth(20e9)), Some(bandwidth(8e9))] {
+            let plans = qwen3_4b_2507(bandwidth);
+            assert_eq!(plans.quants.len(), 26);
+            let balanced = plans.recommendations.balanced.as_ref().expect("balanced");
+            assert_ne!(balanced.quant, "UD-IQ2_M");
+            // A 4B model stays at 4-bit or better
+            assert!(
+                at_least(balanced.quality, QualityTier::Balanced),
+                "{}",
+                balanced.quant
+            );
+            assert_eq!(plans.balanced_floor, None);
+        }
+        // Measured against IQ4_XS (2.27 GB), not UD-IQ1_S: Q6_K reads 3.31 GB, just under
+        // 70% of its speed, so Q5_K_M is the best that keeps it
+        let plans = qwen3_4b_2507(Some(bandwidth(20e9)));
+        assert_eq!(pick(&plans, QuantPriority::Balanced), "Q5_K_M");
+    }
+
+    #[test]
+    fn balanced_recommends_nothing_below_the_floor() {
+        // Only 2- and 3-bit files fit
+        let names = [
+            ("Q2_K", 1_669 * MB),
+            ("Q3_K_M", 2_075 * MB),
+            ("F16", 30 * GB),
+        ];
+        let plans = plans_for(&names, Some(bandwidth(20e9)));
+        assert_eq!(plans.recommended, None);
+        assert_eq!(plans.balanced_floor, Some(QualityTier::Balanced));
+        // Speed keeps the same floor, so nothing is picked
+        assert_eq!(pick(&plans, QuantPriority::Speed), "");
+
+        // Larger models accept 3-bit, never 2-bit
+        let mut large = plans_for(&names, Some(bandwidth(20e9)));
+        large.parameter_count = Some(14_000_000_000);
+        large.recommendations = recommend_all(&large.quants, large.parameter_count);
+        assert_eq!(pick(&large, QuantPriority::Balanced), "Q3_K_M");
+        let two_bit = plans_for(&[("Q2_K", 1_669 * MB)], None);
+        assert_eq!(
+            recommend_all(&two_bit.quants, Some(14_000_000_000)).balanced,
+            None
+        );
+    }
+
+    #[test]
+    fn no_priority_picks_useless_or_impractical_files() {
+        // 15 GB/s: F16 reads 8.05 GB per token, 1.9 tok/s, below the usable 2 tok/s
+        let plans = qwen3_4b_2507(Some(bandwidth(15e9)));
+        let picks: Vec<&str> = QuantPriority::ALL
+            .iter()
+            .map(|p| pick(&plans, *p))
+            .collect();
+        assert_eq!(picks, ["IQ4_XS", "Q5_K_M", "Q8_0", "Q5_K_M"]);
+        let quality = plans.recommendations.quality.as_ref().expect("quality");
+        assert_eq!(quality.rule, Rule::BestQuality);
+        // The 1- and 2-bit files stay in the table, never as a pick
+        assert!(
+            plans
+                .quants
+                .iter()
+                .any(|q| q.quant == "UD-IQ1_S" && q.plan.is_some())
+        );
+    }
+
+    #[test]
+    fn quality_falls_back_to_the_best_and_says_it_is_slow() {
+        // 2 GB/s: even IQ4_XS stays below 1 tok/s
+        let plans = qwen3_4b_2507(Some(bandwidth(2e9)));
+        let quality = plans.recommendations.quality.as_ref().expect("quality");
+        // F16 does not fit comfortably in the test budget, so Q8_0 is the best that does
+        assert_eq!(
+            (quality.quant.as_str(), &quality.rule),
+            ("Q8_0", &Rule::BestQualitySlow)
+        );
+        // Without a speed estimate, quality alone decides
+        let unmeasured = qwen3_4b_2507(None);
+        assert_eq!(pick(&unmeasured, QuantPriority::Quality), "Q8_0");
+    }
+
+    #[test]
+    fn speed_keeps_the_quality_floor() {
+        let names = [
+            ("Q2_K", 1_669 * MB),
+            ("Q3_K_M", 2_075 * MB),
+            ("Q4_0", 2_375 * MB),
+        ];
+        let plans = plans_for(&names, Some(bandwidth(20e9)));
+        assert_eq!(pick(&plans, QuantPriority::Speed), "Q4_0");
+        let large = recommend_all(&plans.quants, Some(14_000_000_000));
+        assert_eq!(large.speed.map(|r| r.quant).as_deref(), Some("Q3_K_M"));
     }
 }

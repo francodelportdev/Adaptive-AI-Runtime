@@ -45,7 +45,9 @@ function flush() {
   };
   invokeCommand("hf_quick_plans", { repos: batch }).then(store, (err: unknown) => {
     const error = toHfError(err);
-    store(batch.map((repo) => ({ repo, quant: null, sizeBytes: null, plan: null, error })));
+    store(
+      batch.map((repo) => ({ repo, quant: null, sizeBytes: null, plan: null, error, fits: false, incompatible: false })),
+    );
   });
 }
 
@@ -89,5 +91,5 @@ export function useQuickPlanMap(): ReadonlyMap<string, QuickPlan> {
 }
 
 export function fits(plan: QuickPlan): boolean {
-  return plan.plan?.status === "comfortable" || plan.plan?.status === "tight";
+  return plan.fits;
 }

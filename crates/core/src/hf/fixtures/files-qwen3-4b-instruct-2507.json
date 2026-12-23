@@ -1,0 +1,106 @@
+[
+ {
+  "path": "Qwen3-4B-Instruct-2507-F16.gguf",
+  "size": 8051285344
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-IQ4_NL.gguf",
+  "size": 2381343840
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-IQ4_XS.gguf",
+  "size": 2270751840
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q2_K.gguf",
+  "size": 1669500000
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q2_K_L.gguf",
+  "size": 1669500000
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q3_K_M.gguf",
+  "size": 2075618400
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q3_K_S.gguf",
+  "size": 1886997600
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q4_0.gguf",
+  "size": 2375773280
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q4_1.gguf",
+  "size": 2596629600
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+  "size": 2497281120
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q4_K_S.gguf",
+  "size": 2383309920
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q5_K_M.gguf",
+  "size": 2889514080
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q5_K_S.gguf",
+  "size": 2823711840
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q6_K.gguf",
+  "size": 3306261600
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-Q8_0.gguf",
+  "size": 4280405600
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-IQ1_M.gguf",
+  "size": 1143484000
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-IQ1_S.gguf",
+  "size": 1083149920
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-IQ2_M.gguf",
+  "size": 1530402400
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-IQ2_XXS.gguf",
+  "size": 1255345760
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-IQ3_XXS.gguf",
+  "size": 1674376800
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-Q2_K_XL.gguf",
+  "size": 1695724640
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-Q3_K_XL.gguf",
+  "size": 2128385120
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-Q4_K_XL.gguf",
+  "size": 2546340960
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-Q5_K_XL.gguf",
+  "size": 2899221600
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-Q6_K_XL.gguf",
+  "size": 3658223200
+ },
+ {
+  "path": "Qwen3-4B-Instruct-2507-UD-Q8_K_XL.gguf",
+  "size": 5056700000
+ }
+]

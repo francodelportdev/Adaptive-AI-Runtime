@@ -53,13 +53,13 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
   const { t } = useTranslation();
   const id = useId();
   const set = <K extends keyof FilterState>(key: K, next: FilterState[K]) => onChange({ ...value, [key]: next });
-  const select = "min-w-0 rounded-control border border-border-strong bg-panel-2 px-2 py-1 text-xs";
+  const select = "min-w-0 rounded-control border border-border-strong bg-panel-2 px-1.5 py-0.5 text-xs";
   const changed = JSON.stringify(value) !== JSON.stringify(DEFAULT_FILTERS);
 
   return (
-    <fieldset className="grid grid-cols-2 gap-x-2 gap-y-2 text-xs">
+    <fieldset className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs">
       <legend className="sr-only">{t("hf.filters.label")}</legend>
-      <label htmlFor={`${id}-size`} className="flex flex-col gap-1 text-muted">
+      <label htmlFor={`${id}-size`} className="flex flex-col gap-0.5 text-muted">
         {t("hf.filters.size")}
         <select
           id={`${id}-size`}
@@ -74,7 +74,7 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
           ))}
         </select>
       </label>
-      <label htmlFor={`${id}-license`} className="flex flex-col gap-1 text-muted">
+      <label htmlFor={`${id}-license`} className="flex flex-col gap-0.5 text-muted">
         {t("hf.filters.license")}
         <select
           id={`${id}-license`}
@@ -90,7 +90,7 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
           ))}
         </select>
       </label>
-      <label htmlFor={`${id}-use`} className="flex flex-col gap-1 text-muted">
+      <label htmlFor={`${id}-use`} className="flex flex-col gap-0.5 text-muted">
         {t("hf.filters.use")}
         <select
           id={`${id}-use`}
@@ -106,7 +106,7 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
           ))}
         </select>
       </label>
-      <label htmlFor={`${id}-arch`} className="flex flex-col gap-1 text-muted">
+      <label htmlFor={`${id}-arch`} className="flex flex-col gap-0.5 text-muted">
         {t("hf.filters.architecture")}
         <select
           id={`${id}-arch`}
@@ -119,7 +119,7 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
           <option value="moe">{t("hf.filters.moe")}</option>
         </select>
       </label>
-      <label htmlFor={`${id}-sort`} className="flex flex-col gap-1 text-muted">
+      <label htmlFor={`${id}-sort`} className="flex flex-col gap-0.5 text-muted">
         {t("hf.filters.sort")}
         <select
           id={`${id}-sort`}
@@ -134,7 +134,7 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
           ))}
         </select>
       </label>
-      <label className="flex items-end gap-2 pb-1 text-text">
+      <label className="flex items-end gap-2 pb-0.5 text-text">
         <input
           type="checkbox"
           checked={value.fitsOnly}
@@ -147,7 +147,7 @@ export function SearchFiltersForm({ value, onChange }: SearchFiltersProps) {
         <button
           type="button"
           onClick={() => onChange(DEFAULT_FILTERS)}
-          className="col-span-2 justify-self-start text-accent hover:underline"
+          className="col-span-2 justify-self-end text-accent hover:underline"
         >
           {t("hf.filters.reset")}
         </button>
