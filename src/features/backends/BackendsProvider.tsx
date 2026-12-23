@@ -1,8 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { getErrorMessage, invokeCommand } from "../../lib/tauri";
+import { useNotifications } from "../notifications/NotificationsProvider";
 import { UnverifiedInstallDialog } from "./components/UnverifiedInstallDialog";
 import { useRuntime } from "../runtime/RuntimeProvider";
+import { variantLabel } from "./variantLabel";
 import {
   BACKEND_ERROR_KINDS,
   type BackendCatalog,
@@ -42,6 +45,8 @@ function toBackendError(error: unknown): BackendErrorInfo {
 
 // Lives above the pages so an install keeps reporting while the user navigates
 export function BackendsProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const { notify, dismissTag } = useNotifications();
   const { refreshBackend } = useRuntime();
   const [catalog, setCatalog] = useState<BackendCatalog | null>(null);
   const [catalogError, setCatalogError] = useState<BackendErrorInfo | null>(null);
@@ -93,6 +98,10 @@ export function BackendsProvider({ children }: { children: ReactNode }) {
     decide: (confirmed: boolean) => void;
   } | null>(null);
 
+  // The retry in a failure notice calls the install that is current when it is clicked
+  const installRef = useRef<(variant: string, activate: boolean) => Promise<BackendRegistry | null>>(
+    async () => null,
+  );
   const install = useCallback(
     async (variant: string, activate: boolean) => {
       const verifiable = catalog?.variants.find((v) => v.id === variant)?.hasChecksum ?? false;
@@ -104,12 +113,41 @@ export function BackendsProvider({ children }: { children: ReactNode }) {
       }
       setInstalling(variant);
       setProgress(null);
-      const updated = await change(() => invokeCommand("install_backend", { variant, activate, allowUnverified }));
-      setInstalling(null);
-      return updated;
+      setError(null);
+      const name = variantLabel(variant);
+      const tag = `backend:${variant}`;
+      dismissTag(tag);
+      try {
+        const updated = await invokeCommand("install_backend", { variant, activate, allowUnverified });
+        setRegistry(updated);
+        refreshBackend();
+        notify({
+          tone: "success",
+          title: t("downloads.notify.backendDoneTitle"),
+          body: t("downloads.notify.backendDoneBody", { variant: name }),
+          tag,
+        });
+        return updated;
+      } catch (err: unknown) {
+        const failure = toBackendError(err);
+        setError(failure);
+        if (failure.kind !== "cancelled") {
+          notify({
+            tone: "error",
+            title: t("downloads.notify.backendFailedTitle", { variant: name }),
+            body: t(`backends.errors.${failure.kind}`),
+            action: { label: t("downloads.retry"), run: () => void installRef.current(variant, activate) },
+            tag,
+          });
+        }
+        return null;
+      } finally {
+        setInstalling(null);
+      }
     },
-    [catalog, change],
+    [catalog, dismissTag, notify, refreshBackend, t],
   );
+  installRef.current = install;
   const cancelInstall = useCallback(() => void invokeCommand("cancel_backend_install"), []);
   const setActive = useCallback(
     async (id: string) => void (await change(() => invokeCommand("set_active_backend", { id }))),

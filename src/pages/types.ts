@@ -10,4 +10,4 @@ export type ModelsTab = "library" | "discover";
 export type NavTarget =
   | { page: Exclude<PageId, "settings" | "models"> }
   | { page: "settings"; section?: SettingsSection }
-  | { page: "models"; tab?: ModelsTab; repo?: string };
+  | { page: "models"; tab?: ModelsTab; repo?: string; model?: string };

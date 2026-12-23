@@ -671,13 +671,6 @@
     "inLibrary": "En la biblioteca",
     "download": "Descargar",
     "resume": "Reanudar",
-    "pause": "Pausar",
-    "discard": "Descartar",
-    "dismiss": "Cerrar",
-    "paused": "En pausa",
-    "downloadsTitle": "Descargas",
-    "downloaded": "{{id}} ya está en la biblioteca.",
-    "showInLibrary": "Ver en la biblioteca",
     "table": {
       "quant": "Cuantización",
       "size": "Tamaño",
@@ -691,7 +684,8 @@
       "downloading": "Descargando",
       "verifying": "Verificando SHA-256",
       "done": "Listo",
-      "bytes": "{{received}} de {{total}}"
+      "bytes": "{{received}} de {{total}}",
+      "reconnecting": "Conexión perdida, reconectando"
     },
     "quality": {
       "original": {
@@ -845,12 +839,75 @@
     }
   },
   "common": {
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "technicalDetail": "Detalle técnico"
   },
   "window": {
     "minimize": "Minimizar",
     "maximize": "Maximizar",
     "restore": "Restaurar",
     "close": "Cerrar"
+  },
+  "downloads": {
+    "title": "Descargas",
+    "empty": "No hay nada descargándose.",
+    "indicator": "{{name}}: {{detail}}. Mostrar descargas",
+    "speed": "{{speed}}/s",
+    "timeLeft": "quedan {{time}}",
+    "reconnecting": "Reconectando ({{attempt}}/{{max}})",
+    "paused": "En pausa",
+    "failed": "Detenida",
+    "pausedCount_one": "{{count}} descarga en pausa",
+    "pausedCount_other": "{{count}} descargas en pausa",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "cancel": "Cancelar",
+    "retry": "Reintentar",
+    "dismiss": "Descartar aviso",
+    "interrupted": "Se interrumpió la conexión. Tu progreso está guardado ({{saved}}).",
+    "savedGb": "{{received}} de {{total}} GB",
+    "backendName": "llama-server {{variant}}",
+    "backendPhase": {
+      "preparing": "Preparando",
+      "downloading": "Descargando",
+      "extracting": "Extrayendo",
+      "validating": "Comprobando que funciona"
+    },
+    "cancelConfirm": {
+      "title": "¿Cancelar {{name}}?",
+      "body": "La descarga se detiene y se borran los {{amount}} descargados hasta ahora. No se puede deshacer.",
+      "nothing": "pocos datos",
+      "bodyBackend": "La instalación se detiene y se borran sus archivos. Si la instalas de nuevo, empieza desde el principio.",
+      "confirm": "Cancelar descarga",
+      "keep": "Seguir"
+    },
+    "notify": {
+      "doneTitle": "Descarga completada",
+      "doneBody": "{{name}} está en la biblioteca, listo para usar.",
+      "openModel": "Abrir modelo",
+      "failedTitle": "{{name}} se detuvo",
+      "backendDoneTitle": "Backend instalado",
+      "backendDoneBody": "llama-server {{variant}} está listo para ejecutar modelos.",
+      "backendFailedTitle": "No se instaló llama-server {{variant}}"
+    },
+    "close": {
+      "title": "Hay una descarga en curso",
+      "body": "Si cierras ahora, la descarga se pausa. Tu progreso está guardado y puedes reanudarla desde la barra lateral la próxima vez que abras la app.",
+      "bodyBackend": "La instalación del backend se detiene. Si la instalas de nuevo, empieza desde el principio.",
+      "confirm": "Cerrar de todos modos",
+      "keep": "Seguir descargando"
+    },
+    "noBackend": {
+      "title": "No hay ningún backend instalado",
+      "body": "Los modelos se ejecutan con llama-server, que aún no está instalado. La versión recomendada para este equipo es {{variant}}.",
+      "bodyNoCatalog": "Los modelos se ejecutan con llama-server, que aún no está instalado. En Ajustes verás las versiones para este equipo.",
+      "install": "Instalar backend recomendado",
+      "installing": "Instalando…",
+      "settings": "Abrir ajustes del backend"
+    }
+  },
+  "notifications": {
+    "label": "Notificaciones",
+    "dismiss": "Cerrar"
   }
 }

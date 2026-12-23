@@ -5,7 +5,10 @@ import { useSidebarCollapsed } from "./components/useSidebarCollapsed";
 import { BackendsProvider } from "./features/backends/BackendsProvider";
 import { BenchmarkProvider } from "./features/benchmark/BenchmarkProvider";
 import { ChatProvider } from "./features/chat/ChatProvider";
+import { CloseGuard } from "./features/downloads/components/CloseGuard";
+import { DownloadIndicator } from "./features/downloads/components/DownloadIndicator";
 import { DownloadsProvider } from "./features/hf/DownloadsProvider";
+import { NotificationsProvider } from "./features/notifications/NotificationsProvider";
 import { RuntimeStatusCard } from "./features/runtime/components/RuntimeStatusCard";
 import { RuntimeProvider } from "./features/runtime/RuntimeProvider";
 import { ChatPage } from "./pages/ChatPage";
@@ -26,31 +29,35 @@ function App() {
   const { collapsed, toggle } = useSidebarCollapsed();
 
   return (
-    <RuntimeProvider>
-      <BackendsProvider>
-        <BenchmarkProvider>
-          <ChatProvider>
-            <DownloadsProvider>
-              <div className="flex h-full flex-col bg-bg text-ui text-text">
-                <TitleBar />
-                <div className="flex min-h-0 flex-1">
-                  <Sidebar
-                    activePage={target.page}
-                    onNavigate={(page) => navigate({ page } as NavTarget)}
-                    collapsed={collapsed}
-                    onToggle={toggle}
-                    footer={<RuntimeStatusCard compact={collapsed} />}
-                  />
-                  <main className="flex min-w-0 flex-1 flex-col">
-                    <ActivePage key={visit} target={target} onNavigate={navigate} />
-                  </main>
+    <NotificationsProvider>
+      <RuntimeProvider>
+        <BackendsProvider>
+          <BenchmarkProvider>
+            <ChatProvider>
+              <DownloadsProvider onOpenModel={(model) => navigate({ page: "models", tab: "library", model })}>
+                <CloseGuard />
+                <div className="flex h-full flex-col bg-bg text-ui text-text">
+                  <TitleBar />
+                  <div className="flex min-h-0 flex-1">
+                    <Sidebar
+                      activePage={target.page}
+                      onNavigate={(page) => navigate({ page } as NavTarget)}
+                      collapsed={collapsed}
+                      onToggle={toggle}
+                      downloads={<DownloadIndicator collapsed={collapsed} />}
+                      footer={<RuntimeStatusCard compact={collapsed} />}
+                    />
+                    <main className="flex min-w-0 flex-1 flex-col">
+                      <ActivePage key={visit} target={target} onNavigate={navigate} />
+                    </main>
+                  </div>
                 </div>
-              </div>
-            </DownloadsProvider>
-          </ChatProvider>
-        </BenchmarkProvider>
-      </BackendsProvider>
-    </RuntimeProvider>
+              </DownloadsProvider>
+            </ChatProvider>
+          </BenchmarkProvider>
+        </BackendsProvider>
+      </RuntimeProvider>
+    </NotificationsProvider>
   );
 }
 
@@ -65,11 +72,13 @@ function ActivePage({ target, onNavigate }: { target: NavTarget; onNavigate: (ta
         <ModelsPage
           initialTab={target.tab}
           initialRepo={target.repo}
+          initialModel={target.model}
           onOpenChat={() => onNavigate({ page: "chat" })}
+          onOpenSettings={() => onNavigate({ page: "settings", section: "backends" })}
         />
       );
     case "chat":
-      return <ChatPage />;
+      return <ChatPage onOpenSettings={() => onNavigate({ page: "settings", section: "backends" })} />;
     case "settings":
       return <SettingsPage initialSection={target.section} />;
     case "dashboard":

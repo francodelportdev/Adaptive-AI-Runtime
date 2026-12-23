@@ -5,6 +5,8 @@ import { Button } from "./Button";
 interface ConfirmDialogProps {
   title: string;
   confirmLabel: string;
+  // "Cancel" by default; set when the action itself is a cancel, so the two buttons differ
+  cancelLabel?: string;
   busy: boolean;
   children: ReactNode;
   onConfirm: () => void;
@@ -12,7 +14,15 @@ interface ConfirmDialogProps {
 }
 
 // Mounted only while it is open. The native dialog traps focus and closes with Escape
-export function ConfirmDialog({ title, confirmLabel, busy, children, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  title,
+  confirmLabel,
+  cancelLabel,
+  busy,
+  children,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -41,7 +51,7 @@ export function ConfirmDialog({ title, confirmLabel, busy, children, onConfirm, 
         <div className="flex justify-end gap-2.5">
           {/* First, so it gets the initial focus */}
           <Button disabled={busy} onClick={onCancel}>
-            {t("common.cancel")}
+            {cancelLabel ?? t("common.cancel")}
           </Button>
           <Button danger disabled={busy} onClick={onConfirm}>
             {confirmLabel}

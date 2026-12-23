@@ -11,10 +11,12 @@ interface SidebarProps {
   onNavigate: (page: PageId) => void;
   collapsed: boolean;
   onToggle: () => void;
+  // Shown above the footer on every page
+  downloads: ReactNode;
   footer: ReactNode;
 }
 
-export function Sidebar({ activePage, onNavigate, collapsed, onToggle, footer }: SidebarProps) {
+export function Sidebar({ activePage, onNavigate, collapsed, onToggle, downloads, footer }: SidebarProps) {
   const { t } = useTranslation();
   const toggleLabel = t(collapsed ? "nav.expand" : "nav.collapse", { shortcut: IS_MAC ? "⌘B" : "Ctrl+B" });
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -72,7 +74,10 @@ export function Sidebar({ activePage, onNavigate, collapsed, onToggle, footer }:
           );
         })}
       </nav>
-      <div className="mt-auto pt-4">{footer}</div>
+      <div className="mt-auto flex flex-col gap-2.5 pt-4">
+        {downloads}
+        {footer}
+      </div>
     </aside>
   );
 }
